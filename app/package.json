@@ -1,0 +1,23 @@
+{
+  "name": "breezecast",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "svelte": "^5.59.2",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "@fontsource/montserrat": "^5.3.0",
+    "@lucide/svelte": "^1.73.0"
+  }
+}

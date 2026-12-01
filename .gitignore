@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vitest-cache/
+*.log
+.env
+.env.*
+stage0/results.csv
+# hymn library files are copyrighted — never commit them
+*.ews
+*.breezecast

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BreezeCast Stage 0</title>
+<style>
+body{margin:0;background:#121417;color:#e7e9ec;font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+.wrap{display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:14px;margin:14px 0 6px;color:#9dbcff}
+button,select{font:inherit;color:inherit;background:#262a31;border:1px solid #2b3038;border-radius:6px;padding:5px 10px;cursor:pointer}
+button.on{background:#e5484d;border-color:#e5484d}
+#prog{width:100%;aspect-ratio:16/9;background:#000;border:2px solid #e5484d;border-radius:6px;display:block}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.slot{border:2px solid #2b3038;border-radius:8px;padding:6px;background:#1b1e23}
+.slot.live{border-color:#e5484d}
+.slot video{width:100%;aspect-ratio:16/9;background:#000;display:block;border-radius:4px;cursor:pointer}
+.slot select{width:100%;margin-top:6px}
+table{width:100%;border-collapse:collapse}
+td{padding:3px 0;border-bottom:1px solid #22262c}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:#30a46c}.no{color:#e5484d}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+#log{white-space:pre-wrap;color:#8b939f;font-size:12px;max-height:140px;overflow:auto}
+</style>
+</head>
+<body>
+<script>
+// ---------- projector mode: draws text itself from messages, like a Tauri event-driven window ----------
+if (location.search.includes('projector')) {
+  document.title = 'BreezeCast Projector';
+  document.body.innerHTML = '<canvas id="c" style="position:fixed;inset:0;width:100vw;height:100vh;cursor:none"></canvas>';
+  const c = document.getElementById('c'), x = c.getContext('2d');
+  const now = () => performance.timeOrigin + performance.now();
+  let text = 'Projector ready — double-click for full screen';
+  function paint(){
+    c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+    const g = x.createLinearGradient(0, 0, c.width, c.height); g.addColorStop(0, '#14213d'); g.addColorStop(1, '#0b0f1a');
+    x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const lines = text.split('\n'), size = c.height / Math.max(8, lines.length * 1.6);
+    x.font = `600 ${size}px "Segoe UI",sans-serif`;
+    lines.forEach((l, i) => x.fillText(l, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * size * 1.3));
+  }
+  addEventListener('resize', paint); paint();
+  addEventListener('message', e => {
+    text = e.data.text; paint();
+    opener.postMessage({ack:e.data.sent, shown:now()}, '*'); // after drawing; rAF would never fire while the window is covered
+  });
+  document.ondblclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  throw 'projector'; // stop the operator script below
+}
+</script>
+
+<div class="wrap">
+<div>
+  <h1>BreezeCast — Stage 0 performance test</h1>
+  <div class="row">
+    Output <select id="res"><option value="720">720p30</option><option value="1080">1080p30</option></select>
+    <button id="startCams">1. Find cameras</button>
+    <label><input type="checkbox" id="lower" checked> Lower-third text</label>
+    <button id="next">Next slide (→ projector too)</button>
+    <button id="encBtn">2. Start encoder</button>
+    <button id="projBtn">3. Open projector</button>
+  </div>
+  <canvas id="prog"></canvas>
+  <div class="slots" id="slots"></div>
+  <p style="color:#8b939f">Click a slot's picture to send it live (0.5 s fade). Use "Test pattern" in empty slots to simulate extra cameras.</p>
+</div>
+
+<div>
+  <h2>Live stats</h2>
+  <table id="stats"></table>
+  <h2>Capabilities (WebView2 = this Edge engine)</h2>
+  <table id="caps"></table>
+  <h2>Log</h2>
+  <div id="log"></div>
+</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const log = m => { $('#log').textContent = new Date().toLocaleTimeString() + '  ' + m + '\n' + $('#log').textContent; };
+const FPS = 30;
+let W = 1280, H = 720, enc = null, encN = 0;
+
+// ---------- inputs ----------
+let devices = [];
+const slots = [0, 1, 2].map(i => {
+  const el = document.createElement('div'); el.className = 'slot';
+  el.innerHTML = `<video muted playsinline></video><select><option value="off">Off</option><option value="test">Test pattern</option><option value="screen">Screen capture</option></select>`;
+  $('#slots').append(el);
+  const s = {el, video:el.querySelector('video'), sel:el.querySelector('select'), stream:null, tex:null};
+  s.sel.onchange = () => setSource(s, s.sel.value);
+  s.video.onclick = () => goLive(s);
+  return s;
+});
+
+function testPattern(n){
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+  const x = c.getContext('2d'), hue = n * 120;
+  setInterval(() => {
+    const t = performance.now() / 1000;
+    x.fillStyle = `hsl(${hue},45%,25%)`; x.fillRect(0, 0, 1280, 720);
+    x.fillStyle = `hsl(${hue},70%,60%)`; x.fillRect(640 + Math.sin(t) * 500 - 80, 280, 160, 160);
+    x.fillStyle = '#fff'; x.font = '600 48px Segoe UI'; x.fillText(`TEST ${n + 1}  ${t.toFixed(1)}`, 40, 80);
+  }, 1000 / FPS);
+  return c.captureStream(FPS);
+}
+
+async function setSource(s, v){
+  s.stream?.getTracks().forEach(t => t.stop()); s.stream = null; s.video.srcObject = null;
+  try {
+    if (v === 'test') s.stream = testPattern(slots.indexOf(s));
+    else if (v === 'screen') s.stream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:FPS}});
+    else if (v !== 'off') s.stream = await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:v}, width:{ideal:W}, height:{ideal:H}, frameRate:{ideal:FPS}}});
+  } catch (e) { log(`Slot ${slots.indexOf(s) + 1}: ${e.name} ${e.message}`); s.sel.value = 'off'; return; }
+  if (s.stream) {
+    s.video.srcObject = s.stream; s.video.play();
+    const st = s.stream.getVideoTracks()[0].getSettings();
+    log(`Slot ${slots.indexOf(s) + 1}: ${s.sel.selectedOptions[0].text} ${st.width}x${st.height}@${Math.round(st.frameRate || 0)}`);
+  }
+  if (!live) goLive(s);
+}
+
+$('#startCams').onclick = async () => {
+  try { (await navigator.mediaDevices.getUserMedia({video:true})).getTracks().forEach(t => t.stop()); }
+  catch (e) { log('Camera permission: ' + e.message); }
+  devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  log(`Found ${devices.length} camera(s)`);
+  slots.forEach(s => {
+    [...s.sel.options].slice(3).forEach(o => o.remove());
+    devices.forEach(d => s.sel.add(new Option(d.label || 'Camera', d.deviceId)));
+  });
+  devices.forEach((d, i) => { if (slots[i]) { slots[i].sel.value = d.deviceId; setSource(slots[i], d.deviceId); } });
+};
+
+// ---------- WebGL2 compositor ----------
+// Program renders offscreen: an on-screen WebGL canvas cannot be captured while the window is hidden.
+const view = $('#prog').getContext('bitmaprenderer');
+const cv = new OffscreenCanvas(W, H);
+// alpha:false + antialias:false together make VideoFrame capture fail in Chromium 158, so keep alpha and blend to opaque.
+const gl = cv.getContext('webgl2', {antialias:false, powerPreference:'high-performance'});
+const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; };
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec2 p; uniform vec4 r; uniform vec4 uv; out vec2 t;
+void main(){ t = uv.xy + p * uv.zw; vec2 q = (r.xy + p * r.zw) * 2.0 - 1.0; gl_Position = vec4(q.x, -q.y, 0, 1); }`));
+gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float; in vec2 t; uniform sampler2D s; uniform float a; out vec4 o;
+void main(){ vec4 c = texture(s, t); o = vec4(c.rgb, c.a * a); }`));
+gl.bindAttribLocation(prog, 0, 'p');
+gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // output alpha stays 1
+const U = n => gl.getUniformLocation(prog, n);
+const newTex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return t; };
+
+function quad(tex, src, alpha, sw, sh2){
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  let u = [0, 0, 1, 1]; const sa = sw / sh2, oa = W / H; // crop to fill 16:9
+  if (sa > oa) { u[2] = oa / sa; u[0] = (1 - u[2]) / 2; } else if (sa < oa) { u[3] = sa / oa; u[1] = (1 - u[3]) / 2; }
+  gl.uniform4f(U('r'), 0, 0, 1, 1); gl.uniform4fv(U('uv'), u); gl.uniform1f(U('a'), alpha);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// overlay is drawn in 2D only when the text changes, then uploaded once
+const ov = document.createElement('canvas'), ox = ov.getContext('2d');
+const ovTex = newTex();
+const SLIDES = ['Amazing grace! How sweet the sound\nThat saved a wretch like me!', 'I once was lost, but now am found;\nWas blind, but now I see.', "'Twas grace that taught my heart to fear,\nAnd grace my fears relieved;"];
+let slide = 0, ovDirty = true;
+function paintOverlay(){
+  ov.width = W; ov.height = H; ox.clearRect(0, 0, W, H);
+  const y = H * .7; ox.fillStyle = 'rgba(8,12,22,.78)'; ox.fillRect(0, y, W, H * .25);
+  ox.fillStyle = '#fff'; ox.font = `600 ${H * .045}px "Segoe UI",sans-serif`; ox.textBaseline = 'middle';
+  SLIDES[slide].split('\n').forEach((l, i) => ox.fillText(l, W * .05, y + H * (.08 + i * .07)));
+  gl.bindTexture(gl.TEXTURE_2D, ovTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ov);
+  ovDirty = false;
+}
+
+let live = null, from = null, fadeStart = 0;
+function goLive(s){
+  if (s === live) return;
+  from = live; live = s; fadeStart = performance.now();
+  slots.forEach(x => x.el.classList.toggle('live', x === s));
+}
+
+function drawSlot(s, a){
+  const v = s?.video;
+  if (!v || v.readyState < 2 || !v.videoWidth) return;
+  s.tex ||= newTex();
+  quad(s.tex, v, a, v.videoWidth, v.videoHeight);
+}
+
+function resize(){ W = +$('#res').value === 1080 ? 1920 : 1280; H = W * 9 / 16; cv.width = W; cv.height = H; $('#prog').width = W; $('#prog').height = H; ovDirty = true; if (enc) startEncoder(); }
+$('#res').onchange = resize; resize();
+
+// ---------- frame loop + stats ----------
+const st = {frames:0, drawMs:0, late:0, encFrames:0, encBytes:0, encDropped:0};
+let lastFrame = 0;
+function frame(){
+  const now = performance.now();
+  if (now - lastFrame > 1000 / FPS * 1.6 && lastFrame) st.late++;
+  lastFrame = now;
+  const t0 = performance.now();
+  gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  const ft = Math.min(1, (now - fadeStart) / 500);
+  if (ft < 1) drawSlot(from, 1);
+  drawSlot(live, ft);
+  if ($('#lower').checked) {
+    if (ovDirty) paintOverlay();
+    gl.bindTexture(gl.TEXTURE_2D, ovTex);
+    gl.uniform4f(U('r'), 0, 0, 1, 1); gl.uniform4f(U('uv'), 0, 0, 1, 1); gl.uniform1f(U('a'), 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  if (enc) encodeFrame(cv); // capture first: handing the same bitmap to the view stalls the encoder
+  view.transferFromImageBitmap(cv.transferToImageBitmap());
+  st.drawMs += performance.now() - t0; st.frames++;
+}
+// Worker clock, not requestAnimationFrame: rAF stops when the window is covered or minimised, and live output must not.
+new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${1000 / FPS})`]))).onmessage = frame;
+
+let lastStat = performance.now(), ackMs = null;
+setInterval(() => {
+  const now = performance.now(), sec = (now - lastStat) / 1000; lastStat = now;
+  const rows = [
+    ['Output', `${W}×${H}`],
+    ['Render fps', (st.frames / sec).toFixed(1)],
+    ['Draw time / frame', st.frames ? (st.drawMs / st.frames).toFixed(2) + ' ms' : '–'],
+    ['Late frames (this sec)', st.late],
+    ['Encoder fps', enc ? (st.encFrames / sec).toFixed(1) : 'off'],
+    ['Encoder bitrate', enc ? (st.encBytes * 8 / sec / 1000).toFixed(0) + ' kbps' : 'off'],
+    ['Encoder queue / dropped', enc ? `${enc.encodeQueueSize} / ${st.encDropped}` : 'off'],
+    ['Projector latency', ackMs == null ? '–' : ackMs.toFixed(1) + ' ms'],
+    ['JS heap', performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : '–'],
+  ];
+  $('#stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  Object.assign(st, {frames:0, drawMs:0, late:0, encFrames:0, encBytes:0});
+}, 1000);
+
+// ---------- hardware H.264 encoder (WebCodecs) ----------
+function encCfg(){
+  // Baseline/Main only: Intel Quick Sync on this class of laptop lists no hardware High profile.
+  return {codec: H === 720 ? 'avc1.42001f' : 'avc1.4d0028', width:W, height:H, bitrate: H === 720 ? 3_000_000 : 6_000_000,
+    framerate:FPS, hardwareAcceleration:'prefer-hardware', latencyMode:'realtime', avc:{format:'annexb'}};
+}
+async function startEncoder(){
+  enc?.close(); enc = null;
+  const cfg = encCfg(), sup = await VideoEncoder.isConfigSupported(cfg);
+  if (!sup.supported) return log('H.264 config not supported: ' + JSON.stringify(cfg));
+  encN = 0; st.encDropped = 0;
+  enc = new VideoEncoder({output: c => { st.encFrames++; st.encBytes += c.byteLength; }, error: e => { log('Encoder error: ' + e.message); stopEncoder(); }});
+  enc.configure(cfg);
+  log(`Encoder on: ${cfg.codec} ${W}x${H} ${cfg.bitrate / 1e6} Mbps (prefer-hardware)`);
+}
+function stopEncoder(){ enc?.close(); enc = null; $('#encBtn').classList.remove('on'); $('#encBtn').textContent = '2. Start encoder'; }
+function encodeFrame(bmp){
+  if (enc.state !== 'configured') return;
+  if (enc.encodeQueueSize > 4) { st.encDropped++; return; } // encoder falling behind
+  const f = new VideoFrame(bmp, {timestamp: encN * 1e6 / FPS});
+  enc.encode(f, {keyFrame: encN % (FPS * 2) === 0}); f.close(); encN++;
+}
+$('#encBtn').onclick = () => {
+  if (enc) return stopEncoder();
+  startEncoder(); $('#encBtn').classList.add('on'); $('#encBtn').textContent = '■ Stop encoder';
+};
+
+// ---------- projector window ----------
+let proj = null;
+const nowAbs = () => performance.timeOrigin + performance.now();
+const sendSlide = () => proj && !proj.closed && proj.postMessage({text:SLIDES[slide], sent:nowAbs()}, '*');
+addEventListener('message', e => { if (e.data?.ack) ackMs = e.data.shown - e.data.ack; });
+$('#projBtn').onclick = async () => {
+  if (proj && !proj.closed) return proj.focus();
+  proj = open(location.pathname + '?projector', 'bc-projector', 'popup,width=960,height=540');
+  if (!proj) return log('Pop-up blocked');
+  proj.addEventListener('load', sendSlide);
+  try {
+    const s = (await getScreenDetails()).screens.find(x => !x.isPrimary);
+    if (s) { proj.moveTo(s.availLeft, s.availTop); proj.resizeTo(s.availWidth, s.availHeight); log('Projector moved to ' + s.label); }
+    else log('Only one screen found — projector stays as a window');
+  } catch (e) { log('Screen placement: ' + e.message); }
+};
+$('#next').onclick = () => { slide = (slide + 1) % SLIDES.length; ovDirty = true; sendSlide(); };
+
+// ---------- unattended scenarios: ?res=1080&test=3&enc=1 ----------
+const q = new URLSearchParams(location.search);
+if (q.get('res')) { $('#res').value = q.get('res'); resize(); }
+for (let i = 0; i < Math.min(3, +q.get('test') || 0); i++) { slots[i].sel.value = 'test'; setSource(slots[i], 'test'); }
+if (q.get('enc')) setTimeout(() => $('#encBtn').click(), 500);
+
+// ---------- capability checks ----------
+(async () => {
+  const yes = (k, ok, note = '') => `<tr><td>${k}</td><td class="${ok ? 'ok' : 'no'}">${ok ? 'yes' : 'no'} ${note}</td></tr>`;
+  const h264 = async (w, h, codec) => (await VideoEncoder.isConfigSupported({codec, width:w, height:h, bitrate:4e6, framerate:30, hardwareAcceleration:'prefer-hardware'})).supported;
+  const aac = window.AudioEncoder && (await AudioEncoder.isConfigSupported({codec:'mp4a.40.2', sampleRate:48000, numberOfChannels:2, bitrate:128000})).supported;
+  $('#caps').innerHTML = [
+    yes('WebGL2', !!gl),
+    yes('WebCodecs VideoEncoder', 'VideoEncoder' in window),
+    yes('H.264 720p', 'VideoEncoder' in window && await h264(1280, 720, 'avc1.42001f')),
+    yes('H.264 1080p', 'VideoEncoder' in window && await h264(1920, 1080, 'avc1.4d0028')),
+    yes('AAC audio encoder', !!aac),
+    yes('Screen capture', !!navigator.mediaDevices?.getDisplayMedia),
+    yes('Pick audio output (video)', 'setSinkId' in HTMLMediaElement.prototype),
+    yes('Pick audio output (mixer)', 'setSinkId' in AudioContext.prototype),
+    yes('Multi-screen placement', 'getScreenDetails' in window),
+    yes('Save file to disk', 'showSaveFilePicker' in window),
+    yes('Camera frames to worker', 'MediaStreamTrackProcessor' in window),
+  ].join('');
+})();
+</script>
+</body>
+</html>
