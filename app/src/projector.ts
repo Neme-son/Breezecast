@@ -4,16 +4,16 @@ import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
 import { drawScene, FALLBACK_THEME, type Resolve } from './lib/render';
 import { mediaEl, syncPlayback } from './lib/media';
-import type { Scene, Theme } from './lib/types';
+import type { Scene, Theme, Ticker } from './lib/types';
 
-interface Msg { type: 'live'; live: Scene | null; black: boolean; theme: Theme; fade: boolean }
+export interface Msg { type: 'live'; live: Scene | null; black: boolean; theme: Theme; fade: boolean; ticker: Ticker | null; next: { label: string; text: string } | null; message: string }
 
 const cv = document.getElementById('out') as HTMLCanvasElement;
 const ctx = cv.getContext('2d')!;
 const snap = document.createElement('canvas');
 const resolve: Resolve = { media: id => mediaEl(id), input: () => null };
-let state: Msg = { type: 'live', live: null, black: false, theme: FALLBACK_THEME, fade: true };
-let fadeStart = 0, dirty = true;
+let state: Msg = { type: 'live', live: null, black: false, theme: FALLBACK_THEME, fade: true, ticker: null, next: null, message: '' };
+let fadeStart = 0, dirty = true, lastKey = '';
 
 function resize() {
   cv.width = Math.round(innerWidth * devicePixelRatio);
@@ -28,7 +28,10 @@ const bc = new BroadcastChannel('breezecast');
 bc.onmessage = e => {
   const m = e.data as Msg;
   if (m.type !== 'live') return;
-  if (m.fade) { snap.getContext('2d')!.drawImage(cv, 0, 0); fadeStart = performance.now(); }
+  // Fade only when what is live changes (not when the ticker or a message is edited).
+  const key = JSON.stringify([m.live, m.black, m.theme.id]);
+  if (m.fade && key !== lastKey && lastKey) { snap.getContext('2d')!.drawImage(cv, 0, 0); fadeStart = performance.now(); }
+  lastKey = key;
   state = m; dirty = true;
   const ids = new Set<string>();
   if (m.live?.bg?.kind === 'media') ids.add(m.live.bg.id);
@@ -46,10 +49,10 @@ function hasVideo() {
 // Redraw only when something changed, a fade is running, a video is showing, or media is still loading.
 let settle = 0;
 function frame() {
-  if (!dirty && !fadeStart && !hasVideo() && settle <= 0) return;
+  if (!dirty && !fadeStart && !hasVideo() && !state.ticker && settle <= 0) return;
   settle = dirty ? 30 : settle - 1;
   dirty = false;
-  drawScene(ctx, state.live, state.theme, resolve, { style: 'full', ignoreInputs: true }, state.black);
+  drawScene(ctx, state.live, state.theme, resolve, { style: 'full', ignoreInputs: true, ticker: state.ticker, now: performance.now() }, state.black);
   if (fadeStart) {
     const t = (performance.now() - fadeStart) / 500;
     if (t >= 1) fadeStart = 0;

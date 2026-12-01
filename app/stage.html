@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BreezeCast — Stage display</title>
+<style>
+  html,body{margin:0;height:100%;background:#050507;color:#fff;font-family:Montserrat,"Segoe UI",sans-serif;overflow:hidden;cursor:none}
+  main{box-sizing:border-box;height:100%;display:flex;flex-direction:column;gap:2.2vh;padding:4vh 4vw}
+  header{display:flex;align-items:center;gap:2vw}
+  #item{flex:1;color:#a6abb5;font-weight:500;font-size:2.4vh}
+  #clock{color:#FFA500;font-weight:700;font-size:6vh;font-variant-numeric:tabular-nums}
+  .tag{font-weight:700;font-size:1.9vh;letter-spacing:.08em}
+  #now{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.4vh}
+  #nowText{font-weight:600;font-size:6.2vh;line-height:1.25;white-space:pre-line}
+  #nextText{color:#8b919c;font-weight:500;font-size:3.4vh;white-space:pre-line;max-height:9vh;overflow:hidden}
+  #msg{background:#FFF2A7;color:#5C4A00;border-radius:1.4vh;padding:1.8vh 2vw;font-weight:600;font-size:3.2vh;display:flex;gap:1.5vw;align-items:center}
+  #msg[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header><div id="item">Waiting for BreezeCast…</div><div id="clock">--:--</div></header>
+  <section id="now"><div class="tag" style="color:#F2555A">NOW</div><div id="nowText"></div></section>
+  <section><div class="tag" style="color:#34C46E" id="nextTag">NEXT</div><div id="nextText"></div></section>
+  <div id="msg" hidden><span class="tag">MESSAGE</span><span id="msgText"></span></div>
+</main>
+<script type="module" src="/src/stage.ts"></script>
+</body>
+</html>

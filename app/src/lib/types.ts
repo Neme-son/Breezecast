@@ -36,7 +36,46 @@ export type ItemRef =
   | { kind: 'scripture'; book: number; chapter: number; verse?: number; endChapter?: number; endVerse?: number; perSlide: number }
   | { kind: 'media'; mediaId: string };
 
-export interface ScheduleItem { id: string; ref: ItemRef; themeId?: string }
+export const SEGMENTS = ['Opening', 'Worship', 'The Word', 'Response', 'Closing'] as const;
+
+export interface ScheduleItem {
+  id: string;
+  ref: ItemRef;
+  themeId?: string;
+  segment?: string; // one of SEGMENTS
+  lead?: string;
+  notes?: string;
+  length?: number; // seconds; a default by type is used when missing
+}
+
+export interface Service {
+  id: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  status: 'draft' | 'ready';
+  items: ScheduleItem[];
+}
+
+export interface LowerThird {
+  template: 'split' | 'band' | 'line' | 'pill' | 'tag';
+  bg: string; box: string; accent: string; text: string;
+  position: 'left' | 'center' | 'right';
+  margin: number; // % of height from the bottom
+}
+
+export interface NameTag { line1: string; line2: string }
+
+export interface Ticker {
+  messages: string[];
+  label: string;
+  speed: number; // px per second at 720p
+  bg: string; text: string; labelBg: string;
+  position: 'bottom' | 'top';
+  onProjector: boolean;
+  onStream: boolean;
+  separator: string;
+}
 
 /** What a background layer shows: a live input, a stored image/video, or nothing (= theme background). */
 export type BgSource = { kind: 'input'; id: string } | { kind: 'media'; id: string } | null;

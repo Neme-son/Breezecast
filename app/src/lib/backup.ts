@@ -1,6 +1,6 @@
 // Library backup file (*.breezecast): JSON with songs, backgrounds, the service, settings and (optionally) media.
 // A restore file is untrusted input: everything is checked and size-limited before it touches the library.
-import type { Background, ItemRef, ScheduleItem, Slide, Song, Theme } from './types';
+import type { Background, ItemRef, ScheduleItem, Service, Slide, Song, Theme } from './types';
 
 export const FORMAT = 1;
 export const MAX_FILE = 500 * 1024 * 1024;
@@ -12,7 +12,7 @@ export interface Backup {
   exported: string;
   songs: Song[];
   themes: Theme[];
-  schedule: ScheduleItem[];
+  services: Service[];
   settings: Record<string, unknown>;
   media: BackupMedia[];
 }
@@ -74,10 +74,26 @@ function media(v: unknown): BackupMedia | null {
   return { id: v.id, name: v.name, kind: v.kind, data: v.data };
 }
 
+const oneOf = (v: unknown, opts: readonly string[]) => typeof v === 'string' && opts.includes(v);
 const SETTING_RULES: Record<string, (v: unknown) => boolean> = {
   defaultThemeId: v => str(v, ID), appearance: v => v === 'dark' || v === 'light', fade: v => typeof v === 'boolean',
-  streamStyle: v => v === 'full' || v === 'lower', lastBackup: v => num(v, 0, 1e14),
+  streamStyle: v => v === 'full' || v === 'lower', lastBackup: v => num(v, 0, 1e14), activeServiceId: v => str(v, ID),
+  firstRunDone: v => typeof v === 'boolean',
+  lowerThird: v => isObj(v) && oneOf(v.template, ['split', 'band', 'line', 'pill', 'tag']) && hex(v.bg) && hex(v.box) && hex(v.accent) && hex(v.text) && oneOf(v.position, ['left', 'center', 'right']) && num(v.margin, 0, 40),
+  nameTag: v => isObj(v) && str(v.line1, 120) && str(v.line2, 120),
+  ticker: v => isObj(v) && Array.isArray(v.messages) && v.messages.length <= 50 && v.messages.every(m => str(m, 300)) && str(v.label, 30) && num(v.speed, 10, 400) && hex(v.bg) && hex(v.text) && hex(v.labelBg) && oneOf(v.position, ['bottom', 'top']) && typeof v.onProjector === 'boolean' && typeof v.onStream === 'boolean' && str(v.separator, 5),
 };
+
+const SEGS = ['Opening', 'Worship', 'The Word', 'Response', 'Closing'];
+function item(x: unknown): ScheduleItem | null {
+  if (!isObj(x) || !str(x.id, ID)) return null;
+  const r = ref(x.ref); if (!r) return null;
+  return { id: x.id, ref: r, themeId: str(x.themeId, ID) ? x.themeId : undefined, segment: oneOf(x.segment, SEGS) ? x.segment as string : undefined, lead: str(x.lead, 100) ? x.lead : undefined, notes: str(x.notes, 500) ? x.notes : undefined, length: num(x.length, 0, 36000) ? x.length as number : undefined };
+}
+function service(x: unknown, items: (v: unknown) => ScheduleItem[]): Service | null {
+  if (!isObj(x) || !str(x.id, ID) || !str(x.name, 120) || typeof x.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.date) || typeof x.time !== 'string' || !/^\d{1,2}:\d{2}$/.test(x.time)) return null;
+  return { id: x.id, name: x.name, date: x.date, time: x.time, status: x.status === 'ready' ? 'ready' : 'draft', items: items(x.items) };
+}
 
 /** Checks a parsed backup. Bad entries are dropped and counted, not fatal; a wrong file type is fatal. */
 export function validateBackup(raw: unknown): { backup: Backup; skipped: number } {
@@ -91,13 +107,16 @@ export function validateBackup(raw: unknown): { backup: Backup; skipped: number 
     skipped += Math.max(0, v.length - max);
     return out;
   };
-  const schedule = list(raw.schedule, x => isObj(x) && str(x.id, ID) ? (r => r ? { id: x.id as string, ref: r, themeId: str(x.themeId, ID) ? x.themeId : undefined } : null)(ref(x.ref)) : null, 2000);
+  const items = (v: unknown) => list(v, item, 2000);
+  let services = list(raw.services, x => service(x, items), 500);
+  // Older backups held one schedule: it becomes one service.
+  if (!services.length && Array.isArray(raw.schedule)) services = [{ id: 'restored', name: 'Restored service', date: new Date().toISOString().slice(0, 10), time: '09:00', status: 'draft', items: items(raw.schedule) }];
   const settings: Record<string, unknown> = {};
   if (isObj(raw.settings)) for (const [k, rule] of Object.entries(SETTING_RULES)) if (rule(raw.settings[k])) settings[k] = raw.settings[k];
   return {
     backup: {
       app: 'BreezeCast', format: FORMAT, exported: str(raw.exported, 40) ? raw.exported : '',
-      songs: list(raw.songs, song, 50_000), themes: list(raw.themes, theme, 500), schedule, settings,
+      songs: list(raw.songs, song, 50_000), themes: list(raw.themes, theme, 500), services, settings,
       media: list(raw.media, media, 5000),
     },
     skipped,

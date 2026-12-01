@@ -1,13 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Plus, Copy, Trash2, Star, Upload } from '@lucide/svelte';
-  import Modal from './Modal.svelte';
+  import { ask } from '../lib/ui.svelte';
   import { app, saveTheme, deleteTheme, saveSettings, addMedia } from '../lib/state.svelte';
   import { drawScene, FALLBACK_THEME } from '../lib/render';
   import { mediaEl, syncPlayback } from '../lib/media';
   import { uid, type Theme, type Background } from '../lib/types';
-
-  let { onclose }: { onclose: () => void } = $props();
 
   let selId = $state(app.defaultThemeId);
   let t = $state<Theme>(structuredClone($state.snapshot(app.themes.find(x => x.id === app.defaultThemeId) ?? app.themes[0] ?? FALLBACK_THEME)));
@@ -17,10 +15,10 @@
   let fileIn = $state<HTMLInputElement>();
 
   const FONTS = ['Montserrat', 'Segoe UI', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Trebuchet MS'];
-  const SAMPLE = { title: 'SDAH 100 · Great Is Thy Faithfulness', body: 'Great is Thy faithfulness, O God my Father,\nThere is no shadow of turning with Thee;', label: 'Verse 1' };
+  const SAMPLE: { title: string; body: string; label: string } = { title: 'SDAH 100 · Great Is Thy Faithfulness', body: 'Great is Thy faithfulness, O God my Father,\nThere is no shadow of turning with Thee;', label: 'Verse 1' };
 
-  function select(id: string) {
-    if (dirty && !confirm('Discard changes to this background?')) return;
+  async function select(id: string) {
+    if (dirty && !(await ask({ title: 'Discard changes?', body: 'Your changes to this background are not saved.', confirm: 'Discard', danger: true }))) return;
     selId = id;
     t = structuredClone($state.snapshot(app.themes.find(x => x.id === id)!));
     dirty = false;
@@ -48,7 +46,7 @@
     selId = n.id; t = n; dirty = false;
   }
   async function remove() {
-    if (!confirm(`Delete "${t.name}"? Items using it will use the default background.`)) return;
+    if (!(await ask({ title: `Delete “${t.name}”?`, body: 'Items using it will use the default background.', confirm: 'Delete', danger: true }))) return;
     await deleteTheme(t.id);
     select(app.defaultThemeId);
   }
@@ -60,16 +58,13 @@
     const id = setInterval(() => {
       const snap = $state.snapshot(t) as Theme;
       if (snap.bg.kind === 'media') { mediaEl(snap.bg.mediaId); syncPlayback(new Set([snap.bg.mediaId])); }
-      drawScene(ctx, { bg: null, text: SAMPLE, themeId: snap.id, style: sample, ref: null }, snap, { media: mediaEl, input: () => null });
+      drawScene(ctx, { bg: null, text: SAMPLE, themeId: snap.id, style: sample, ref: null }, snap, { media: mediaEl, input: () => null }, { style: sample, lowerThird: $state.snapshot(app.lowerThird) });
     }, 66);
     return () => clearInterval(id);
   });
 </script>
 
-<Modal onclose={() => { if (!dirty || confirm('Close without saving?')) onclose(); }} wide>
-  <div class="body">
-    <h2>Backgrounds & text style</h2>
-    <div class="layout">
+<div class="layout">
       <div class="list">
         {#each app.themes as th (th.id)}
           <button class="item" class:sel={th.id === selId} onclick={() => select(th.id)}>
@@ -143,20 +138,18 @@
           <button class="btn primary" onclick={save} disabled={!dirty}>Save</button>
         </div>
       </div>
-    </div>
-  </div>
-</Modal>
+</div>
 
 <style>
   .layout { display: grid; grid-template-columns: 200px 1fr; gap: var(--s4); min-height: 0; }
   .list { display: flex; flex-direction: column; gap: var(--s1); }
   .item { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s2); border-radius: 6px; border: 0; background: none; cursor: pointer; text-align: left; }
   .item:hover { background: var(--surface-2); }
-  .item.sel { background: var(--primary-tint); box-shadow: inset 3px 0 var(--primary); }
+  .item.sel { background: var(--sky); box-shadow: inset 3px 0 var(--crimson); color: var(--on-sky); }
   .swatch { width: 28px; height: 18px; border-radius: 4px; border: 1px solid var(--border); flex: none; }
   .list :global(.star) { color: var(--accent); fill: var(--accent); }
   .edit { display: grid; gap: var(--s3); min-width: 0; }
-  canvas { width: 100%; aspect-ratio: 16/9; border-radius: 10px; background: #000; display: block; }
+  canvas { width: 100%; max-width: 760px; aspect-ratio: 16/9; border-radius: var(--r-card); background: #000; display: block; }
   .form { display: grid; gap: var(--s3); }
   input[type='color'] { width: 56px; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
   input[type='range'] { width: 100%; accent-color: var(--primary); }

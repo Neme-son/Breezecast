@@ -97,10 +97,10 @@
         {@const b = pending.backup}
         <div class="summary">
           <b>{pending.name}</b>{#if b.exported}<span class="muted"> · made {when(Date.parse(b.exported))}</span>{/if}
-          <p>{b.songs.length} hymns & songs · {b.themes.length} backgrounds · {b.media.length} pictures/videos · service with {b.schedule.length} items</p>
+          <p>{b.songs.length} hymns & songs · {b.themes.length} backgrounds · {b.media.length} pictures/videos · {b.services.length} service{b.services.length === 1 ? "" : "s"}</p>
           {#if pending.skipped}<p class="warn"><TriangleAlert class="icon" /> {pending.skipped} damaged entr{pending.skipped === 1 ? 'y' : 'ies'} will be skipped.</p>{/if}
           <label class="check"><input type="radio" bind:group={mode} value="merge" onchange={() => (confirmReplace = false)} /> <span><b>Add to my library</b> — keeps everything you have; items from the backup replace matching ones</span></label>
-          <label class="check"><input type="radio" bind:group={mode} value="replace" /> <span><b>Replace my library</b> — your library, service and settings become exactly the backup</span></label>
+          <label class="check"><input type="radio" bind:group={mode} value="replace" /> <span><b>Replace my library</b> — your library, services and settings become exactly the backup</span></label>
           {#if confirmReplace}
             <p class="warn" role="alert"><TriangleAlert class="icon" /> This deletes your current {app.songs.length} hymns & songs, {app.themes.length} backgrounds and {app.media.length} pictures/videos, and it can't be undone. Back up first if unsure. Press <b>Replace library</b> again to continue.</p>
           {/if}

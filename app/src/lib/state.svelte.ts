@@ -1,28 +1,36 @@
-// App + show state for the web build. The main window owns it and broadcasts Live to the projector window.
+// App + show state for the web build. The main window owns it and broadcasts Live to the projector and stage windows.
 // Shortcut: in the Tauri build this moves to the Rust core (ARCHITECTURE §4).
 import * as db from './db';
 import { FALLBACK_THEME } from './render';
 import { forgetMedia } from './media';
 import { bible, loadBible, passage, scriptureSlides, formatVerses } from './scripture';
 import { buildBackupBlob, type Backup } from './backup';
-import type { BgSource, ItemRef, MediaItem, Scene, ScheduleItem, Slide, Song, Theme } from './types';
-import { uid } from './types';
+import type { BgSource, ItemRef, LowerThird, MediaItem, NameTag, Scene, ScheduleItem, Service, Slide, Song, Theme, Ticker } from './types';
+import { SEGMENTS, uid } from './types';
 
 export interface Input { id: string; name: string; kind: 'camera' | 'screen'; el: HTMLVideoElement; stream: MediaStream; lost: boolean }
 export type MediaMeta = Omit<MediaItem, 'blob'>;
+export type Page = 'studio' | 'planner' | 'hymns' | 'bible' | 'media' | 'backgrounds' | 'recordings' | 'settings';
 
 const STARTER_THEMES: Theme[] = [
   FALLBACK_THEME,
-  { ...FALLBACK_THEME, id: 'sunrise', name: 'Sunrise', bg: { kind: 'gradient', from: '#1D4ED8', to: '#FFC21A', angle: 120 } },
+  { ...FALLBACK_THEME, id: 'sunrise', name: 'Sunrise', bg: { kind: 'gradient', from: '#930031', to: '#FFA500', angle: 120 } },
   { ...FALLBACK_THEME, id: 'midnight', name: 'Midnight', bg: { kind: 'color', color: '#05070D' } },
-  { ...FALLBACK_THEME, id: 'clean', name: 'Clean White', bg: { kind: 'color', color: '#FFFFFF' }, color: '#0F172A', shadow: false },
+  { ...FALLBACK_THEME, id: 'sky', name: 'Sky', bg: { kind: 'gradient', from: '#12325C', to: '#BEDEFF', angle: 160 } },
+  { ...FALLBACK_THEME, id: 'clean', name: 'Clean White', bg: { kind: 'color', color: '#FFFFFF' }, color: '#14161B', shadow: false },
 ];
 
+export const DEFAULT_LOWER_THIRD: LowerThird = { template: 'split', bg: '#930031', box: '#FFFFFF', accent: '#FFA500', text: '#FFFFFF', position: 'left', margin: 6 };
+export const DEFAULT_TICKER: Ticker = { messages: ['Welcome to our first-time guests!'], label: 'NOTICES', speed: 80, bg: '#930031', text: '#FFFFFF', labelBg: '#FFA500', position: 'bottom', onProjector: true, onStream: true, separator: '•' };
+const DEFAULT_LENGTH: Record<string, number> = { song: 240, scripture: 120, text: 120, media: 60 };
+
 export const app = $state({
+  page: 'studio' as Page,
   songs: [] as Song[],
   media: [] as MediaMeta[],
   themes: [] as Theme[],
-  schedule: [] as ScheduleItem[],
+  services: [] as Service[],
+  activeServiceId: '',
   selectedId: null as string | null,
   preview: null as Scene | null,
   live: null as Scene | null,
@@ -30,8 +38,16 @@ export const app = $state({
   fade: true,
   streamStyle: 'lower' as 'full' | 'lower',
   defaultThemeId: 'default',
-  appearance: 'dark' as 'dark' | 'light',
+  appearance: 'light' as 'dark' | 'light',
   lastBackup: 0,
+  firstRunDone: false,
+  lowerThird: { ...DEFAULT_LOWER_THIRD } as LowerThird,
+  nameTag: { line1: '', line2: '' } as NameTag,
+  nameTagOn: false,
+  ticker: { ...DEFAULT_TICKER } as Ticker,
+  tickerOn: false,
+  stageMessage: '',
+  projectorOpen: false,
   inputs: [] as Input[],
   ready: false,
   bibleReady: false,
@@ -44,27 +60,74 @@ export function ensureBible() {
   return loadBible().then(() => { app.bibleReady = true; app.bibleError = ''; }, e => { app.bibleError = (e as Error).message; });
 }
 
-const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup'] as const;
+const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'lowerThird', 'nameTag', 'ticker'] as const;
+
+const nextSunday = () => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return d.toISOString().slice(0, 10); };
+export const newService = (name = 'Sunday Worship', date = nextSunday(), time = '09:00', items: ScheduleItem[] = []): Service => ({ id: uid(), name, date, time, status: 'draft', items });
 
 export async function load() {
   await db.persist();
-  const [songs, media, themes, schedule, settings] = await Promise.all([
+  const [songs, media, themes, services, oldSchedule, settings] = await Promise.all([
     db.getAll<Song>('songs'), db.getAll<MediaItem>('media'), db.getAll<Theme>('themes'),
-    db.get<ScheduleItem[]>('kv', 'schedule'), db.get<Record<string, unknown>>('kv', 'settings'),
+    db.get<Service[]>('kv', 'services'), db.get<ScheduleItem[]>('kv', 'schedule'), db.get<Record<string, unknown>>('kv', 'settings'),
   ]);
   app.songs = songs.sort(songOrder);
   app.media = media.map(({ blob: _, ...m }) => m);
   if (!themes.length) { await db.putMany('themes', STARTER_THEMES); app.themes = STARTER_THEMES; } else app.themes = themes;
-  app.schedule = schedule ?? [];
-  app.selectedId = app.schedule[0]?.id ?? null;
   Object.assign(app, settings ?? {});
+  app.lowerThird = { ...DEFAULT_LOWER_THIRD, ...app.lowerThird };
+  app.ticker = { ...DEFAULT_TICKER, ...app.ticker };
+  // First run of this version: the old single schedule becomes the first service.
+  app.services = services?.length ? services : [newService('Sunday Worship', nextSunday(), '09:00', oldSchedule ?? [])];
+  if (!app.services.some(s => s.id === app.activeServiceId)) app.activeServiceId = app.services[0].id;
+  if (!services?.length) await saveServices();
+  app.selectedId = orderedItems()[0]?.id ?? null;
   app.ready = true;
-  if (app.schedule.some(i => i.ref.kind === 'scripture')) ensureBible();
+  if (app.services.some(s => s.items.some(i => i.ref.kind === 'scripture'))) ensureBible();
 }
 
 const songOrder = (a: Song, b: Song) => (a.book ?? '').localeCompare(b.book ?? '') || (a.number ?? 1e9) - (b.number ?? 1e9) || a.title.localeCompare(b.title);
-export const saveSettings = () => db.put('kv', Object.fromEntries(SETTINGS.map(k => [k, app[k]])), 'settings');
-const saveSchedule = () => db.put('kv', $state.snapshot(app.schedule), 'schedule');
+export const saveSettings = () => db.put('kv', $state.snapshot(Object.fromEntries(SETTINGS.map(k => [k, app[k]]))), 'settings');
+export const saveServices = () => db.put('kv', $state.snapshot(app.services), 'services');
+
+// ---------- services ----------
+export const activeService = (): Service => app.services.find(s => s.id === app.activeServiceId) ?? app.services[0];
+const segIndex = (s?: string) => { const i = SEGMENTS.indexOf((s ?? 'Worship') as typeof SEGMENTS[number]); return i < 0 ? 1 : i; };
+/** Items in running order: grouped by segment, keeping their order inside each segment. */
+export const orderedItems = (svc: Service | undefined = activeService()): ScheduleItem[] =>
+  svc ? svc.items.map((it, i) => ({ it, i })).sort((a, b) => segIndex(a.it.segment) - segIndex(b.it.segment) || a.i - b.i).map(x => x.it) : [];
+export const itemLength = (it: ScheduleItem) => it.length ?? DEFAULT_LENGTH[it.ref.kind] ?? 120;
+/** Start time ("9:08") of every item, counted from the service start. */
+export function itemTimes(svc: Service): Map<string, string> {
+  const [h, m] = svc.time.split(':').map(Number);
+  let t = (h || 0) * 3600 + (m || 0) * 60;
+  const out = new Map<string, string>();
+  for (const it of orderedItems(svc)) { out.set(it.id, `${Math.floor(t / 3600) % 24}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}`); t += itemLength(it); }
+  return out;
+}
+export const fmtLength = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+export async function createService(name: string, date: string, time: string, copyFrom?: Service) {
+  const s = newService(name, date, time, copyFrom ? structuredClone($state.snapshot(copyFrom.items)).map(i => ({ ...i, id: uid() })) : []);
+  app.services.push(s);
+  await openService(s.id);
+  return s;
+}
+export async function updateService(id: string, fields: Partial<Omit<Service, 'id' | 'items'>>) {
+  const s = app.services.find(x => x.id === id); if (!s) return;
+  Object.assign(s, fields); await saveServices();
+}
+export async function deleteService(id: string) {
+  if (app.services.length <= 1) return;
+  app.services = app.services.filter(s => s.id !== id);
+  if (app.activeServiceId === id) await openService(app.services[0].id);
+  await saveServices();
+}
+export async function openService(id: string) {
+  app.activeServiceId = id;
+  app.selectedId = orderedItems()[0]?.id ?? null;
+  await saveSettings();
+}
 
 // ---------- backup ----------
 export async function mediaBytes() { return (await db.getAll<MediaItem>('media')).reduce((n, m) => n + m.blob.size, 0); }
@@ -72,15 +135,15 @@ export async function mediaBytes() { return (await db.getAll<MediaItem>('media')
 export async function makeBackupFile(includeMedia: boolean): Promise<Blob> {
   const media = includeMedia ? await db.getAll<MediaItem>('media') : [];
   return buildBackupBlob({
-    songs: $state.snapshot(app.songs), themes: $state.snapshot(app.themes), schedule: $state.snapshot(app.schedule),
-    settings: Object.fromEntries(SETTINGS.filter(k => k !== 'lastBackup').map(k => [k, app[k]])),
+    songs: $state.snapshot(app.songs), themes: $state.snapshot(app.themes), services: $state.snapshot(app.services),
+    settings: $state.snapshot(Object.fromEntries(SETTINGS.filter(k => k !== 'lastBackup').map(k => [k, app[k]]))),
   }, media);
 }
 
 export async function markBackedUp() { app.lastBackup = Date.now(); await saveSettings(); }
 
-/** merge: add backup items, replacing ones with the same id; the current service stays.
- *  replace: the library becomes exactly the backup (service and settings included). */
+/** merge: add backup items, replacing ones with the same id; current services stay.
+ *  replace: the library becomes exactly the backup (services and settings included). */
 export async function restoreLibrary(b: Backup, mode: 'merge' | 'replace') {
   if (mode === 'replace') {
     for (const s of ['songs', 'media', 'themes'] as const) await db.clear(s);
@@ -94,8 +157,11 @@ export async function restoreLibrary(b: Backup, mode: 'merge' | 'replace') {
     forgetMedia(m.id);
   }
   if (mode === 'replace') {
-    await db.put('kv', b.schedule, 'schedule');
-    await db.put('kv', { ...Object.fromEntries(SETTINGS.map(k => [k, app[k]])), ...b.settings }, 'settings');
+    await db.put('kv', b.services, 'services');
+    await db.put('kv', { ...$state.snapshot(Object.fromEntries(SETTINGS.map(k => [k, app[k]]))), ...b.settings }, 'settings');
+  } else if (b.services.length) {
+    const ids = new Set(app.services.map(s => s.id));
+    await db.put('kv', [...$state.snapshot(app.services), ...b.services.filter(s => !ids.has(s.id))], 'services');
   }
   app.live = null; app.preview = null; app.black = false;
   await load();
@@ -112,8 +178,8 @@ export async function saveSong(s: Song) {
 export async function deleteSong(id: string) {
   await db.del('songs', id);
   app.songs = app.songs.filter(s => s.id !== id);
-  app.schedule = app.schedule.filter(i => !(i.ref.kind === 'song' && i.ref.songId === id));
-  await saveSchedule();
+  for (const s of app.services) s.items = s.items.filter(i => !(i.ref.kind === 'song' && i.ref.songId === id));
+  await saveServices();
 }
 export async function importSongs(list: Omit<Song, 'id' | 'updated'>[], replaceSameNumber: boolean) {
   const key = (s: { book?: string; number?: number }) => s.number !== undefined ? `${s.book ?? ''}#${s.number}` : '';
@@ -171,7 +237,7 @@ export async function deleteTheme(id: string) {
   if (app.defaultThemeId === id) { app.defaultThemeId = app.themes[0].id; await saveSettings(); }
 }
 
-// ---------- schedule ----------
+// ---------- service items ----------
 export function itemInfo(item: ScheduleItem): { title: string; slides: Slide[]; kind: string } {
   const r = item.ref;
   if (r.kind === 'song') {
@@ -189,19 +255,37 @@ export function itemInfo(item: ScheduleItem): { title: string; slides: Slide[]; 
   return { title: m?.name ?? 'Missing media', slides: [{ label: m?.kind === 'video' ? 'Video' : 'Image', text: '' }], kind: m?.kind ?? 'image' };
 }
 
-export async function addItem(ref: ItemRef) {
-  const item: ScheduleItem = { id: uid(), ref };
-  app.schedule.push(item);
+const findItem = (id: string) => activeService()?.items.find(i => i.id === id);
+
+export async function addItem(ref: ItemRef, segment?: string) {
+  const svc = activeService();
+  const last = orderedItems(svc).at(-1);
+  const item: ScheduleItem = { id: uid(), ref, segment: segment ?? last?.segment ?? (ref.kind === 'scripture' ? 'The Word' : 'Worship') };
+  svc.items.push(item);
   app.selectedId = item.id;
-  await saveSchedule();
+  await saveServices();
   return item;
 }
-export async function updateItem(item: ScheduleItem) { const i = app.schedule.findIndex(x => x.id === item.id); if (i >= 0) app.schedule[i] = item; await saveSchedule(); }
-export async function removeItem(id: string) { app.schedule = app.schedule.filter(i => i.id !== id); if (app.selectedId === id) app.selectedId = null; await saveSchedule(); }
-export async function moveItem(from: number, to: number) {
-  const [it] = app.schedule.splice(from, 1);
-  app.schedule.splice(to, 0, it);
-  await saveSchedule();
+export async function updateItem(item: ScheduleItem) {
+  const svc = activeService(); const i = svc.items.findIndex(x => x.id === item.id);
+  if (i >= 0) svc.items[i] = item;
+  await saveServices();
+}
+export async function removeItem(id: string) {
+  const svc = activeService(); svc.items = svc.items.filter(i => i.id !== id);
+  if (app.selectedId === id) app.selectedId = null;
+  await saveServices();
+}
+/** Move an item into a segment, before another item (or to the end of that segment). */
+export async function moveItem(id: string, segment: string, beforeId: string | null) {
+  const svc = activeService();
+  const from = svc.items.findIndex(i => i.id === id); if (from < 0) return;
+  const [it] = svc.items.splice(from, 1);
+  it.segment = segment;
+  let to = beforeId ? svc.items.findIndex(i => i.id === beforeId) : -1;
+  if (to < 0) { const lastInSeg = svc.items.map(i => i.segment ?? 'Worship').lastIndexOf(segment); to = lastInSeg + 1; if (lastInSeg < 0) to = svc.items.length; }
+  svc.items.splice(to, 0, it);
+  await saveServices();
 }
 
 // ---------- show control ----------
@@ -224,7 +308,7 @@ function sceneFor(item: ScheduleItem, index: number, keepBg: BgSource): Scene {
 const emptyScene = (): Scene => ({ bg: null, text: null, themeId: themeOf().id, style: app.streamStyle, ref: null });
 
 export function cue(itemId: string, index: number) {
-  const item = app.schedule.find(i => i.id === itemId);
+  const item = findItem(itemId);
   if (!item) return;
   // A camera stays as background behind text; a media item replaces it.
   const keep = app.preview?.bg?.kind === 'input' ? app.preview.bg : null;
@@ -241,17 +325,24 @@ export function take() {
   app.black = false;
   setLive(app.preview, true);
   // Keep the next slide waiting in Preview, like an operator would.
-  const r = app.live?.ref, item = r && app.schedule.find(i => i.id === r.itemId);
+  const r = app.live?.ref, item = r && findItem(r.itemId);
   if (item && r && r.index + 1 < itemInfo(item).slides.length) cue(item.id, r.index + 1);
 }
 
 export function step(d: 1 | -1) {
-  const r = app.live?.ref, item = r && app.schedule.find(i => i.id === r.itemId);
+  const r = app.live?.ref, item = r && findItem(r.itemId);
   if (!item || !r) return;
   const i = r.index + d;
   if (i < 0 || i >= itemInfo(item).slides.length) return;
   setLive(sceneFor(item, i, app.live!.bg), false);
   if (i + 1 < itemInfo(item).slides.length) cue(item.id, i + 1);
+}
+
+/** Text of the slide after the live one, for the stage display. */
+export function nextSlide(): { label: string; text: string } | null {
+  const r = app.live?.ref, item = r && findItem(r.itemId);
+  const s = item && r ? itemInfo(item).slides[r.index + 1] : undefined;
+  return s ? { label: s.label, text: s.text } : null;
 }
 
 export function setPreviewBg(bg: BgSource) { app.preview = { ...(app.preview ?? emptyScene()), bg }; }
