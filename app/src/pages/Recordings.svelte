@@ -2,12 +2,15 @@
   import { Play, X, Video } from '@lucide/svelte';
   import { recordings, openRecording, forgetRecording, clock } from '../lib/recorder.svelte';
   import { ask, toast } from '../lib/ui.svelte';
+  import { invoke } from '@tauri-apps/api/core';
 
   let playing = $state<{ id: string; url: string; name: string } | null>(null);
   const mb = (n: number) => n < 1073741824 ? `${(n / 1048576).toFixed(0)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
   const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-  async function play(id: string, name: string) {
+  async function play(id: string, name: string, path?: string) {
+    // Desktop recordings open in the PC's own video player.
+    if (path) { try { await invoke('open_recording', { path }); } catch (e) { toast('warn', 'Could not open the file', String(e)); } return; }
     const f = await openRecording(id);
     if (!f) { toast('warn', 'Could not open the file', 'It may have been moved or deleted. Look for it in your Videos folder.'); return; }
     if (playing) URL.revokeObjectURL(playing.url);
@@ -23,7 +26,7 @@
 
 <div class="page">
   <header><span class="eyebrow marked">Your recordings</span><h1 class="h-l">Recorded <span class="accent">services</span></h1>
-    <p class="caption muted">Recordings are saved where you chose when you pressed Record. This list remembers them on this PC.</p></header>
+    <p class="caption muted">In the desktop app recordings go to Videos\BreezeCast; in the browser, where you chose when you pressed Record. This list remembers them on this PC.</p></header>
 
   <div class="body">
     <section class="card scroll">
@@ -31,7 +34,7 @@
         <div class="rec" class:sel={playing?.id === r.id}>
           <span class="ic"><Video class="icon" /></span>
           <span class="grow"><b>{r.title || r.name}</b><span class="caption muted">{when(r.date)} · {clock(r.seconds)} · {mb(r.size)} · {r.name}</span></span>
-          <button class="btn sm" onclick={() => play(r.id, r.name)}><Play class="icon" /> Play</button>
+          <button class="btn sm" onclick={() => play(r.id, r.name, r.path)}><Play class="icon" /> Play</button>
           <button class="btn ghost icon-only sm" aria-label="Remove from list" onclick={() => forget(r.id, r.name)}><X class="icon" /></button>
         </div>
       {:else}

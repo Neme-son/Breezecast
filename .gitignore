@@ -12,3 +12,4 @@ stage0/results.csv
 # Tauri build output
 app/src-tauri/target/
 app/src-tauri/gen/
+app/src-tauri/binaries/

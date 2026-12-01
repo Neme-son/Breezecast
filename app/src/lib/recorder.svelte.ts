@@ -5,6 +5,7 @@ import { programStream } from './compositor.svelte';
 import { mixStream } from './audio.svelte';
 import { toast } from './ui.svelte';
 import { uid } from './types';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export const rec = $state({
   state: 'idle' as 'idle' | 'recording' | 'paused',
@@ -15,7 +16,7 @@ export const rec = $state({
   quality: 'standard' as 'standard' | 'high',
 });
 
-export interface Recording { id: string; name: string; date: number; seconds: number; size: number; format: string; title: string }
+export interface Recording { id: string; name: string; date: number; seconds: number; size: number; format: string; title: string; path?: string } // path: desktop app (FFmpeg) recordings
 export const recordings = $state({ list: [] as Recording[] });
 export async function loadRecordings() { recordings.list = (await db.get<Recording[]>('kv', 'recordings')) ?? []; }
 const saveList = () => db.put('kv', $state.snapshot(recordings.list), 'recordings');
@@ -51,9 +52,16 @@ export async function startRecording(title = 'Service') {
   const d = new Date(), p = (n: number) => String(n).padStart(2, '0'); // local time, not UTC
   const name = `service-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${fmt.ext}`;
 
-  // Stream straight to disk when the browser allows, so a 2-hour service never piles up in memory.
+  // Desktop app: chunks go to FFmpeg, which writes a crash-safe MP4 to Videos\BreezeCast (no save dialog).
+  const desktop = isTauri();
+  if (desktop) {
+    try { await invoke<string>('rec_start', { name: name.replace(/\.webm$/, '.mp4'), copy: fmt.ext === 'mp4' }); }
+    catch (e) { rec.error = String(e); toast('err', 'Recording could not start', rec.error); return; }
+  }
+
+  // Browser: stream straight to disk when allowed, so a 2-hour service never piles up in memory.
   let writer: FileSystemWritableFileStream | null = null, handle: FileSystemFileHandle | null = null;
-  if ('showSaveFilePicker' in window) {
+  if (!desktop && 'showSaveFilePicker' in window) {
     try {
       handle = await (window as unknown as { showSaveFilePicker: (o: object) => Promise<FileSystemFileHandle> })
         .showSaveFilePicker({ suggestedName: name, types: [{ description: 'Video', accept: { [fmt.mime.split(';')[0]]: ['.' + fmt.ext] } }] });
@@ -65,25 +73,35 @@ export async function startRecording(title = 'Service') {
   if (!audio) toast('warn', 'Recording without sound', 'Add a microphone or desk feed in the Audio mixer to record sound.');
   const stream = new MediaStream([...programStream.getVideoTracks().map(t => t.clone()), ...(audio?.getAudioTracks().map(t => t.clone()) ?? [])]);
   const chunks: Blob[] = [];
-  let queue = Promise.resolve(), bytes = 0;
+  let queue = Promise.resolve(), bytes = 0, failed = '';
   recorder = new MediaRecorder(stream, { mimeType: fmt.mime, videoBitsPerSecond: rec.quality === 'high' ? 6_000_000 : 3_000_000, audioBitsPerSecond: 160_000 });
   recorder.ondataavailable = e => {
     if (!e.data.size) return;
     bytes += e.data.size;
-    if (writer) { const w = writer; queue = queue.then(() => w.write(e.data)); } else chunks.push(e.data);
+    if (desktop) {
+      const blob = e.data; // keep order: each chunk waits for the previous one
+      queue = queue.then(async () => { if (!failed) await invoke('rec_chunk', new Uint8Array(await blob.arrayBuffer())); })
+        .catch(err => { failed = String(err); recorder?.stop(); });
+    } else if (writer) { const w = writer; queue = queue.then(() => w.write(e.data)); } else chunks.push(e.data);
   };
   recorder.onstop = async () => {
     stream.getTracks().forEach(t => t.stop());
     clearInterval(timer);
     try {
-      if (writer) { await queue; await writer.close(); }
-      else {
+      let path: string | undefined;
+      if (desktop) {
+        await queue;
+        const saved = await invoke<{ path: string; size: number }>('rec_stop');
+        path = saved.path; bytes = saved.size;
+        if (failed) toast('warn', 'Recording stopped early', failed);
+      } else if (writer) { await queue; await writer.close(); }
+      else if (!desktop) {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob(chunks, { type: fmt.mime }));
         a.download = name; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       }
-      const r: Recording = { id: uid(), name: handle?.name ?? name, date: d.getTime(), seconds: rec.seconds, size: bytes, format: fmt.ext.toUpperCase(), title };
+      const r: Recording = { id: uid(), name: path ? path.split(/[\/]/).pop()! : handle?.name ?? name, date: d.getTime(), seconds: rec.seconds, size: bytes, format: path ? 'MP4' : fmt.ext.toUpperCase(), title, path };
       recordings.list.unshift(r);
       if (handle) await db.put('kv', handle, 'rec:' + r.id);
       await saveList();
