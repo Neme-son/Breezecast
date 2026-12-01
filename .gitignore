@@ -8,3 +8,7 @@ stage0/results.csv
 # hymn library files are copyrighted — never commit them
 *.ews
 *.breezecast
+
+# Tauri build output
+app/src-tauri/target/
+app/src-tauri/gen/

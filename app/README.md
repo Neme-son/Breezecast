@@ -33,3 +33,13 @@ npm run dev      # opens on http://localhost:5180
 - Data is stored in the browser (IndexedDB) on this PC. Clearing the browser's site data deletes it, so use **Hymns → Backup & restore** regularly (the link turns amber after 7 days). A backup is one `.breezecast` file with hymns, backgrounds, the service, settings and optionally pictures/videos; restore can add to the library or replace it.
 - Background videos play muted; recording audio comes from the chosen microphone/audio interface only.
 - Pop-ups must be allowed for the projector window.
+
+## Desktop app (Tauri)
+
+The Windows app wraps this same UI in Tauri 2 (`src-tauri/`). Rust adds the output windows: the
+projector and stage display open borderless and full screen on the second monitor.
+
+- **Installer from CI:** every push to `main` runs the `desktop` job in GitHub Actions and uploads
+  `breezecast-windows-installer` (an NSIS `.exe`). You can also start it by hand from the Actions tab.
+- **Building locally** needs Rust (rustup) and Visual Studio Build Tools with the C++ workload, about
+  8–10 GB of free disk. Then `npm run tauri dev` to run it, or `npm run tauri build` for the installer.

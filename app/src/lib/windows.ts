@@ -1,6 +1,7 @@
 // Opens the projector and stage display windows, on the second screen when the browser allows.
 import { app } from './state.svelte';
 import { toast } from './ui.svelte';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 type ScreenInfo = { isPrimary: boolean; availLeft: number; availTop: number; availWidth: number; availHeight: number; label?: string };
 const wins: Record<string, Window | null> = {};
@@ -14,6 +15,15 @@ async function place(w: Window) {
 }
 
 export async function openWindow(kind: 'projector' | 'stage') {
+  // Desktop app: Rust opens a borderless full-screen window on the second monitor.
+  if (isTauri()) {
+    try { await invoke('open_output', { kind }); } catch (e) { toast('err', 'Could not open the window', String(e)); return; }
+    if (kind === 'projector') {
+      app.projectorOpen = true;
+      const poll = setInterval(async () => { if (!(await invoke<boolean>('output_open', { kind }))) { app.projectorOpen = false; clearInterval(poll); } }, 1000);
+    }
+    return;
+  }
   const w = wins[kind];
   if (w && !w.closed) { w.focus(); return; }
   const nw = window.open(`/${kind}.html`, 'bc-' + kind, 'popup,width=960,height=540');
@@ -27,6 +37,10 @@ export async function openWindow(kind: 'projector' | 'stage') {
 }
 
 export async function listScreens(): Promise<ScreenInfo[]> {
+  if (isTauri()) {
+    const ms = await invoke<{ label: string; isPrimary: boolean; width: number; height: number }[]>('list_screens');
+    return ms.map(m => ({ isPrimary: m.isPrimary, availLeft: 0, availTop: 0, availWidth: m.width, availHeight: m.height, label: m.label }));
+  }
   try { return (await (window as unknown as { getScreenDetails: () => Promise<{ screens: ScreenInfo[] }> }).getScreenDetails()).screens; }
   catch { return [{ isPrimary: true, availLeft: 0, availTop: 0, availWidth: screen.width, availHeight: screen.height, label: 'This screen' }]; }
 }
