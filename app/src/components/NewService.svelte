@@ -1,11 +1,11 @@
 <script lang="ts">
   import { X } from '@lucide/svelte';
   import Modal from './Modal.svelte';
-  import { app, createService, newService } from '../lib/state.svelte';
+  import { app, createService, newService, DEFAULT_SERVICE_NAME } from '../lib/state.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
   const d = newService();
-  let name = $state('Sunday Worship');
+  let name = $state(DEFAULT_SERVICE_NAME);
   let date = $state(d.date);
   let time = $state(d.time);
   let copy = $state('');
@@ -23,7 +23,7 @@
       <div><span class="eyebrow marked">Service planner</span><h2 class="h-l">New <span class="accent">service</span></h2></div>
       <button type="button" class="btn ghost icon-only" aria-label="Close" onclick={onclose}><X class="icon" /></button>
     </div>
-    <label class="lbl">Name <input class="field" bind:value={name} maxlength="80" required /></label>
+    <label class="lbl">Service name <input class="field" bind:value={name} maxlength="80" required placeholder="e.g. Sabbath Worship, Vespers, Youth Program" /></label>
     <div class="row">
       <label class="lbl grow">Date <input class="field" type="date" bind:value={date} required /></label>
       <label class="lbl grow">Starts <input class="field" type="time" bind:value={time} required /></label>

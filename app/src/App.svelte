@@ -22,10 +22,13 @@
   import BibleDialog from './components/BibleDialog.svelte';
   import NewService from './components/NewService.svelte';
   import FirstRun from './components/FirstRun.svelte';
+  import GoLive from './components/GoLive.svelte';
+  import { loadStreamCfg } from './lib/streamer.svelte';
 
   onMount(async () => {
     await load();
     loadRecordings();
+    loadStreamCfg();
     restoreChannels();
     if (!app.firstRunDone) openDialog('firstRun');
   });
@@ -94,7 +97,8 @@
 {:else if dialog.kind === 'hymnPicker'}<HymnPicker onclose={closeDialog} />
 {:else if dialog.kind === 'bible'}<BibleDialog onclose={closeDialog} />
 {:else if dialog.kind === 'newService'}<NewService onclose={closeDialog} />
-{:else if dialog.kind === 'firstRun'}<FirstRun onclose={closeDialog} />{/if}
+{:else if dialog.kind === 'firstRun'}<FirstRun onclose={closeDialog} />
+{:else if dialog.kind === 'goLive'}<GoLive onclose={closeDialog} />{/if}
 
 <Overlays />
 

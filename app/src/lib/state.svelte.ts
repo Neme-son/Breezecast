@@ -62,8 +62,9 @@ export function ensureBible() {
 
 const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'lowerThird', 'nameTag', 'ticker'] as const;
 
-const nextSunday = () => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return d.toISOString().slice(0, 10); };
-export const newService = (name = 'Sunday Worship', date = nextSunday(), time = '09:00', items: ScheduleItem[] = []): Service => ({ id: uid(), name, date, time, status: 'draft', items });
+import { nextSabbath } from './dates';
+export const DEFAULT_SERVICE_NAME = 'Sabbath Worship';
+export const newService = (name = DEFAULT_SERVICE_NAME, date = nextSabbath(), time = '09:00', items: ScheduleItem[] = []): Service => ({ id: uid(), name, date, time, status: 'draft', items });
 
 export async function load() {
   await db.persist();
@@ -78,9 +79,12 @@ export async function load() {
   app.lowerThird = { ...DEFAULT_LOWER_THIRD, ...app.lowerThird };
   app.ticker = { ...DEFAULT_TICKER, ...app.ticker };
   // First run of this version: the old single schedule becomes the first service.
-  app.services = services?.length ? services : [newService('Sunday Worship', nextSunday(), '09:00', oldSchedule ?? [])];
+  app.services = services?.length ? services : [newService(DEFAULT_SERVICE_NAME, nextSabbath(), '09:00', oldSchedule ?? [])];
+  // The old built-in default was "Sunday Worship"; rename it once.
+  const renamed = app.services.filter(s => s.name === 'Sunday Worship');
+  renamed.forEach(s => (s.name = DEFAULT_SERVICE_NAME));
   if (!app.services.some(s => s.id === app.activeServiceId)) app.activeServiceId = app.services[0].id;
-  if (!services?.length) await saveServices();
+  if (!services?.length || renamed.length) await saveServices();
   app.selectedId = orderedItems()[0]?.id ?? null;
   app.ready = true;
   if (app.services.some(s => s.items.some(i => i.ref.kind === 'scripture'))) ensureBible();

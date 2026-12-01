@@ -10,7 +10,7 @@ const items = [
 const data = {
   songs: [song],
   themes: [FALLBACK_THEME],
-  services: [{ id: 'sv1', name: 'Sunday Worship', date: '2026-12-06', time: '09:00', status: 'ready' as const, items }],
+  services: [{ id: 'sv1', name: 'Sabbath Worship', date: '2026-12-06', time: '09:00', status: 'ready' as const, items }],
   settings: {
     defaultThemeId: 'default', appearance: 'dark', fade: true, streamStyle: 'lower',
     lowerThird: { template: 'split', bg: '#930031', box: '#FFFFFF', accent: '#FFA500', text: '#FFFFFF', position: 'left', margin: 6 },

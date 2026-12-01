@@ -1,6 +1,7 @@
 // BreezeCast desktop shell. The UI is the same Svelte app as the web build;
 // Rust adds what a browser can't do well: output windows placed on the right monitor.
 mod recording;
+mod streaming;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
@@ -71,9 +72,11 @@ fn output_open(app: AppHandle, kind: String) -> bool {
 pub fn run() {
     tauri::Builder::default()
         .manage(recording::Recorder::default())
+        .manage(streaming::Streamer::default())
         .invoke_handler(tauri::generate_handler![
             list_screens, open_output, output_open,
-            recording::rec_start, recording::rec_chunk, recording::rec_stop, recording::open_recording
+            recording::rec_start, recording::rec_chunk, recording::rec_stop, recording::open_recording,
+            streaming::stream_start, streaming::stream_chunk, streaming::stream_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running BreezeCast");

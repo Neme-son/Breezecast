@@ -57,6 +57,10 @@ jobs:
           Copy-Item $exe.FullName src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
           $enc = & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -encoders
           if (-not ($enc -match 'h264_mf')) { throw 'This FFmpeg build has no h264_mf encoder' }
+          $proto = & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -protocols
+          if (-not ($proto -match '^\s*rtmps\s*$')) { throw 'This FFmpeg build cannot stream over RTMPS' }
+          $mux = & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -muxers
+          if (-not ($mux -match '\stee\s')) { throw 'This FFmpeg build has no tee muxer' }
           & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -version | Select-Object -First 1
       - run: npx tauri build
       - run: cargo test --manifest-path src-tauri/Cargo.toml

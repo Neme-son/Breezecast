@@ -5,7 +5,7 @@ import { uid, type Song } from './types';
 export const view = $state({ bgTab: 'themes' as 'themes' | 'lower' | 'ticker' });
 
 /** Which dialog is open (one at a time). */
-export type DialogKind = 'add' | 'song' | 'notice' | 'import' | 'backup' | 'hymnPicker' | 'bible' | 'newService' | 'firstRun';
+export type DialogKind = 'add' | 'song' | 'notice' | 'import' | 'backup' | 'hymnPicker' | 'bible' | 'newService' | 'firstRun' | 'goLive';
 export const dialog = $state({ kind: null as DialogKind | null, song: null as Song | null });
 export const openDialog = (kind: DialogKind, song: Song | null = null) => { dialog.kind = kind; dialog.song = song; };
 export const closeDialog = () => { dialog.kind = null; dialog.song = null; };

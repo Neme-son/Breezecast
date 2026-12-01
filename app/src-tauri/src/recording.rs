@@ -49,6 +49,30 @@ fn ffmpeg() -> Result<PathBuf, String> {
     if p.exists() { Ok(p) } else { Err("FFmpeg is missing. Reinstall BreezeCast.".into()) }
 }
 
+/// Starts FFmpeg reading from a pipe (shared by recording and streaming).
+pub(crate) fn spawn_ffmpeg(args: Vec<OsString>) -> Result<(Child, Option<ChildStdin>), String> {
+    let mut cmd = Command::new(ffmpeg()?);
+    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashing up during the service
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("Could not start FFmpeg: {e}"))?;
+    let stdin = child.stdin.take();
+    Ok((child, stdin))
+}
+
+/// Closes FFmpeg's input and waits for it; Err holds FFmpeg's last error line.
+pub(crate) fn finish(mut child: Child, stdin: Option<ChildStdin>) -> Result<(), String> {
+    drop(stdin);
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() { return Ok(()); }
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() { let _ = e.read_to_string(&mut err); }
+    Err(err.lines().last().unwrap_or("unknown error").to_string())
+}
+
 #[tauri::command]
 pub async fn rec_start(app: AppHandle, state: State<'_, Recorder>, name: String, copy: bool) -> Result<String, String> {
     if !safe_name(&name) { return Err("bad file name".into()); }
@@ -62,15 +86,7 @@ pub async fn rec_start(app: AppHandle, state: State<'_, Recorder>, name: String,
     let mut n = 2;
     while path.exists() { path = dir.join(format!("{stem}-{n}.mp4")); n += 1; }
 
-    let mut cmd = Command::new(ffmpeg()?);
-    cmd.args(ffmpeg_args(copy, &path)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashing up during the service
-    }
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start FFmpeg: {e}"))?;
-    let stdin = child.stdin.take();
+    let (child, stdin) = spawn_ffmpeg(ffmpeg_args(copy, &path))?;
     *s = Some(Session { child, stdin, path: path.clone() });
     Ok(path.display().to_string())
 }
@@ -89,15 +105,11 @@ pub async fn rec_chunk(state: State<'_, Recorder>, request: Request<'_>) -> Resu
 #[tauri::command]
 pub async fn rec_stop(state: State<'_, Recorder>) -> Result<Saved, String> {
     let sess = state.0.lock().map_err(|_| "recorder lock poisoned")?.take().ok_or("Not recording.")?;
-    let Session { mut child, stdin, path } = sess;
-    drop(stdin);
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let Session { child, stdin, path } = sess;
+    let done = finish(child, stdin);
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    if !status.success() {
-        let mut err = String::new();
-        if let Some(mut e) = child.stderr.take() { let _ = e.read_to_string(&mut err); }
-        let last = err.lines().last().unwrap_or("unknown error").to_string();
-        // A fragmented MP4 is still playable up to the failure, so say where it is.
+    // A fragmented MP4 is still playable up to a failure, so say where it is.
+    if let Err(last) = done {
         return Err(if size > 0 { format!("{last}. What was recorded is in {}", path.display()) } else { last });
     }
     Ok(Saved { path: path.display().to_string(), size })
