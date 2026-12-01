@@ -16,9 +16,10 @@
         "title": "BreezeCast",
         "width": 1440,
         "height": 900,
-        "minWidth": 1100,
-        "minHeight": 680,
-        "maximized": true
+        "minWidth": 960,
+        "minHeight": 600,
+        "maximized": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {

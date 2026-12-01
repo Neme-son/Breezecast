@@ -57,19 +57,19 @@
 </section>
 
 <style>
-  .row { display: flex; gap: 14px; align-items: stretch; }
-  .mon { flex: 1; padding: 12px; gap: 10px; }
+  .row { display: flex; gap: 10px; align-items: stretch; }
+  .mon { flex: 1; min-width: 0; padding: 10px; gap: 8px; }
   .top { display: flex; align-items: center; gap: 8px; min-height: 24px; }
   .desc { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cv { width: 100%; aspect-ratio: 16/9; max-height: 36vh; object-fit: contain; display: block; border-radius: 10px; background: var(--monitor); border: 2px solid var(--preview-line); }
+  .cv { width: 100%; aspect-ratio: 16/9; max-height: 34vh; object-fit: contain; display: block; border-radius: 10px; background: var(--monitor); border: 2px solid var(--preview-line); }
   .cv.live { border-color: var(--live-line); }
-  .tc { width: 200px; flex: none; display: flex; flex-direction: column; gap: 8px; }
-  .take { border: 0; border-radius: var(--r-card); background: var(--orange); color: var(--on-orange); cursor: pointer; padding: 14px 0 12px; font: 700 22px/1 var(--font); letter-spacing: 2px; display: grid; gap: 4px; justify-items: center; }
+  .tc { width: 170px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .take { border: 0; border-radius: var(--r-card); background: var(--orange); color: var(--on-orange); cursor: pointer; padding: 10px 0 9px; font: 700 18px/1 var(--font); letter-spacing: 2px; display: grid; gap: 4px; justify-items: center; }
   .take small { font: 500 12px/1 var(--font); letter-spacing: 0; }
   .take:hover { filter: brightness(.96); }
   .take:disabled { opacity: .5; cursor: default; }
   .eyebrow { margin-top: 4px; }
-  .qt { height: 36px; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); text-align: left; padding: 0 12px; cursor: pointer; }
+  .qt { height: 30px; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); text-align: left; padding: 0 12px; cursor: pointer; }
   .qt.on { border: 1.5px solid var(--crimson); color: var(--crimson-text); font-weight: 500; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
 </style>

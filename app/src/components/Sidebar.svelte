@@ -27,7 +27,7 @@
   <p class="eyebrow pad">Workspace</p>
   <nav>
     {#each nav as [page, label, Icon, badge] (page)}
-      <button class="item" class:on={app.page === page} aria-current={app.page === page ? 'page' : undefined} onclick={() => (app.page = page)}>
+      <button class="item" title={label} class:on={app.page === page} aria-current={app.page === page ? 'page' : undefined} onclick={() => (app.page = page)}>
         <Icon class="icon md" />
         <span class="grow">{label}</span>
         {#if badge()}<span class="caption muted">{badge()}</span>{/if}
@@ -54,22 +54,22 @@
     <div class="nudge">
       <b>{app.lastBackup ? 'Time for a backup' : 'Not backed up yet'}</b>
       <span class="caption">{app.songs.length} hymns live only on this PC. Save a copy to a flash drive.</span>
-      <button class="btn sm" onclick={onBackup}><HardDriveDownload class="icon" /> Back up now</button>
+      <button class="btn sm" title="Back up now" onclick={onBackup}><HardDriveDownload class="icon" /> Back up now</button>
     </div>
   {/if}
-  <button class="item" class:on={app.page === 'settings'} onclick={() => (app.page = 'settings')}><Settings class="icon md" /><span class="grow">Settings</span></button>
+  <button class="item" title="Settings" class:on={app.page === 'settings'} onclick={() => (app.page = 'settings')}><Settings class="icon md" /><span class="grow">Settings</span></button>
   <div class="plan"><span class="chip">Free plan</span><span class="grow"></span><span class="caption up">Upgrade to Pro</span></div>
 </aside>
 
 <style>
-  aside { width: 248px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 18px 16px 16px; background: var(--surface); border-right: 1px solid var(--border); overflow: auto; }
+  aside { width: 220px; flex: none; display: flex; flex-direction: column; gap: 3px; padding: 14px 12px 12px; background: var(--surface); border-right: 1px solid var(--border); overflow: auto; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 10px; font-size: 15px; }
   .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--crimson); position: relative; flex: none; }
   .logo::before { content: ''; position: absolute; left: 5px; top: 5px; width: 9px; height: 9px; border: 2.5px solid #fff; border-right-color: transparent; border-bottom-color: transparent; border-radius: 50%; transform: rotate(-45deg); }
   .logo i { position: absolute; right: 5px; bottom: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); }
   .pad { padding: 16px 10px 6px; }
   nav { display: grid; gap: 2px; }
-  .item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-dim); cursor: pointer; text-align: left; width: 100%; }
+  .item { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-dim); cursor: pointer; text-align: left; width: 100%; }
   .item:hover { background: var(--surface-2); }
   .item.on { background: var(--surface-2); color: var(--text); font-weight: 500; }
   .item.on :global(.icon) { color: var(--crimson-text); }
@@ -83,4 +83,13 @@
   .nudge .btn { justify-self: start; color: var(--text); }
   .plan { display: flex; align-items: center; padding: 6px 10px 0; }
   .up { color: var(--crimson-text); font-weight: 500; }
+  @media (max-width: 1280px) {
+    aside { width: 60px; padding: 12px 8px; align-items: stretch; }
+    .brand { justify-content: center; padding: 0 0 8px; }
+    .brand b, .pad, .item .grow, .item .caption, .txt, .picker :global(.icon), .nudge b, .nudge .caption, .plan { display: none; }
+    .item { justify-content: center; padding: 0; }
+    .picker { justify-content: center; padding: 6px; }
+    .nudge { padding: 6px; justify-items: center; }
+    .nudge .btn { font-size: 0; gap: 0; width: 30px; padding: 0; }
+  }
 </style>
