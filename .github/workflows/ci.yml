@@ -50,18 +50,27 @@ jobs:
         shell: pwsh
         run: |
           $u = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-8.1.zip"
-          Invoke-WebRequest $u -OutFile "$env:RUNNER_TEMP/ffmpeg.zip"
+          Invoke-WebRequest $u -OutFile "$env:RUNNER_TEMP/ffmpeg.zip" -MaximumRetryCount 3 -RetryIntervalSec 10
           Expand-Archive "$env:RUNNER_TEMP/ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP/ffmpeg"
           $exe = Get-ChildItem "$env:RUNNER_TEMP/ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           New-Item -ItemType Directory -Force src-tauri/binaries | Out-Null
-          Copy-Item $exe.FullName src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe
-          $enc = & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -encoders
-          if (-not ($enc -match 'h264_mf')) { throw 'This FFmpeg build has no h264_mf encoder' }
-          $proto = & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -protocols
-          if (-not ($proto -match '^\s*rtmps\s*$')) { throw 'This FFmpeg build cannot stream over RTMPS' }
-          $mux = & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -muxers
-          if (-not ($mux -match '\stee\s')) { throw 'This FFmpeg build has no tee muxer' }
-          & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -hide_banner -version | Select-Object -First 1
+          $ff = "src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe"
+          Copy-Item $exe.FullName $ff
+          # Read each list whole (no early pipeline stop, which kills FFmpeg and fails the step).
+          $version = (& $ff -hide_banner -version | Out-String)
+          $enc = (& $ff -hide_banner -encoders | Out-String)
+          $proto = (& $ff -hide_banner -protocols | Out-String)
+          $mux = (& $ff -hide_banner -muxers | Out-String)
+          Write-Output ($version -split "`n")[0]
+          $missing = @()
+          if ($enc -notmatch '\bh264_mf\b') { $missing += 'h264_mf encoder (WebM fallback)' }
+          if ($proto -notmatch '(?m)^\s*rtmps\s*$') { $missing += 'rtmps protocol (live streaming)' }
+          if ($mux -notmatch '(?m)^\s*E\s+tee\s') { $missing += 'tee muxer (YouTube + Facebook at once)' }
+          if ($missing.Count) {
+            Write-Output "::error title=FFmpeg build is missing features::$($missing -join '; ')"
+            exit 1
+          }
+          exit 0
       - run: npx tauri build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v6
