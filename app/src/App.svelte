@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, load, take, step, clearText, toggleBlack, setPreviewBg, saveSettings, themeOf, nextSlide, orderedItems } from './lib/state.svelte';
+  import { app, load, take, step, toggleText, toggleBlack, setPreviewBg, saveSettings, themeOf, nextSlide, orderedItems } from './lib/state.svelte';
   import { dialog, openDialog, closeDialog } from './lib/ui.svelte';
   import { restoreChannels } from './lib/audio.svelte';
   import { loadRecordings } from './lib/recorder.svelte';
@@ -60,7 +60,7 @@
       ArrowRight: () => step(1), ArrowLeft: () => step(-1),
       ArrowDown: () => { if (items.length) app.selectedId = items[Math.min(items.length - 1, idx + 1)].id; },
       ArrowUp: () => { if (items.length) app.selectedId = items[Math.max(0, idx - 1)].id; },
-      b: toggleBlack, B: toggleBlack, Escape: clearText,
+      b: toggleBlack, B: toggleBlack, Escape: toggleText,
       f: () => { app.fade = !app.fade; saveSettings(); }, F: () => { app.fade = !app.fade; saveSettings(); },
       t: () => (app.tickerOn = !app.tickerOn), T: () => (app.tickerOn = !app.tickerOn),
       n: () => (app.nameTagOn = !app.nameTagOn), N: () => (app.nameTagOn = !app.nameTagOn),

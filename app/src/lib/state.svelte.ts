@@ -319,8 +319,12 @@ export function cue(itemId: string, index: number) {
   app.preview = sceneFor(item, index, keep);
 }
 
+/** Text taken off Live by Clear / the eye toggle, so the same slide can be shown again. */
+export const hiddenText = $state({ text: null as Scene['text'], ref: null as Scene['ref'] });
+
 export function setLive(scene: Scene | null, transition: boolean) {
   if (transition && app.fade) beforeLive();
+  if (scene?.text) hiddenText.text = null; // new words on Live: nothing to bring back
   app.live = scene ? structuredClone($state.snapshot(scene)) as Scene : null;
 }
 
@@ -351,7 +355,17 @@ export function nextSlide(): { label: string; text: string } | null {
 
 export function setPreviewBg(bg: BgSource) { app.preview = { ...(app.preview ?? emptyScene()), bg }; }
 export function sendBgLive(bg: BgSource) { setLive({ ...(app.live ?? emptyScene()), bg }, true); }
-export function clearText() { if (app.live) setLive({ ...app.live, text: null, ref: null }, true); }
+export function clearText() {
+  if (!app.live?.text) return;
+  const { text, ref } = app.live;
+  setLive({ ...app.live, text: null, ref: null }, true);
+  hiddenText.text = text; hiddenText.ref = ref;
+}
+/** Hide the words on Live, or show the hidden ones again. */
+export function toggleText() {
+  if (app.live?.text) return clearText();
+  if (app.live && hiddenText.text) setLive({ ...app.live, text: hiddenText.text, ref: hiddenText.ref }, true);
+}
 export function toggleBlack() { if (app.fade) beforeLive(); app.black = !app.black; }
 export function setStreamStyle(s: 'full' | 'lower') {
   app.streamStyle = s;

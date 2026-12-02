@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Type, Layers, ArrowRightLeft, IdCard, Eye, EyeOff, SlidersHorizontal } from '@lucide/svelte';
-  import { app, clearText, saveSettings } from '../../lib/state.svelte';
+  import { app, toggleText, hiddenText, saveSettings } from '../../lib/state.svelte';
   import { view } from '../../lib/ui.svelte';
 
   const names: Record<string, string> = { split: 'Split card', band: 'Classic band', line: 'Minimal line', pill: 'Pill', tag: 'Name tag' };
@@ -12,7 +12,7 @@
   <div class="list scroll">
     <div class="src">
       <Type class="icon muted" /><span class="grow">Text · {app.streamStyle === 'full' ? 'full screen' : 'lower third'}</span>
-      <button class="btn ghost icon-only sm" aria-label="Clear text from Live (Esc)" title="Clear text (Esc)" onclick={clearText} disabled={!app.live?.text}>{#if app.live?.text}<Eye class="icon" />{:else}<EyeOff class="icon" />{/if}</button>
+      <button class="btn ghost icon-only sm" aria-label={app.live?.text ? 'Hide the words on Live' : 'Show the words on Live again'} aria-pressed={!!app.live?.text} title={app.live?.text ? 'Hide text (Esc)' : 'Show text again'} onclick={toggleText} disabled={!app.live?.text && !hiddenText.text}>{#if app.live?.text}<Eye class="icon on" />{:else}<EyeOff class="icon" />{/if}</button>
     </div>
     <div class="src">
       <Layers class="icon muted" /><span class="grow">Lower-third style · {names[app.lowerThird.template]}</span>
