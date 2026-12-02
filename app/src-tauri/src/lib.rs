@@ -71,6 +71,14 @@ fn output_open(app: AppHandle, kind: String) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // A second BreezeCast would fight the first over the projector: focus the running one instead.
+        // Must be the first plugin registered.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .manage(recording::Recorder::default())
         .manage(streaming::Streamer::default())
         .invoke_handler(tauri::generate_handler![

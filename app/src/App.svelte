@@ -26,6 +26,9 @@
   import { loadStreamCfg } from './lib/streamer.svelte';
 
   onMount(async () => {
+    // Never-released Web Lock: stops Chromium/WebView2 freezing this window when it is minimised,
+    // so recording, streaming and the projector feed keep going (Tauri can't disable throttling on Windows).
+    navigator.locks?.request('breezecast-keep-running', () => new Promise(() => {}));
     await load();
     loadRecordings();
     loadStreamCfg();

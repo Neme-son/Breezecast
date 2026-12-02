@@ -175,6 +175,10 @@ export function drawTicker(ctx: CanvasRenderingContext2D, t: Ticker, now: number
   }
 }
 
+/** How the projector draws Live. The Studio's Live monitor uses the same, so it shows exactly what is projected.
+ *  Wall-clock time keeps the ticker in the same place in every window. */
+export const projectorOpts = (ticker: Ticker | null): Opts => ({ style: 'full', ignoreInputs: true, ticker, now: Date.now() });
+
 export function drawScene(ctx: CanvasRenderingContext2D, s: Scene | null, theme: Theme, r: Resolve, o: Opts = {}, black = false) {
   const { width: w, height: h } = ctx.canvas;
   ctx.shadowBlur = 0;

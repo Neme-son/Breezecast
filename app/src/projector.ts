@@ -2,7 +2,7 @@
 import '@fontsource/montserrat/500.css';
 import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
-import { drawScene, FALLBACK_THEME, type Resolve } from './lib/render';
+import { drawScene, projectorOpts, FALLBACK_THEME, type Resolve } from './lib/render';
 import { mediaEl, syncPlayback } from './lib/media';
 import type { Scene, Theme, Ticker } from './lib/types';
 
@@ -20,11 +20,13 @@ function resize() {
   cv.height = Math.round(innerHeight * devicePixelRatio);
   snap.width = cv.width; snap.height = cv.height;
   dirty = true;
+  bc?.postMessage({ type: 'size', w: cv.width, h: cv.height }); // the Studio's Live monitor copies this shape
 }
+let bc: BroadcastChannel | undefined;
 addEventListener('resize', resize);
 resize();
 
-const bc = new BroadcastChannel('breezecast');
+bc = new BroadcastChannel('breezecast');
 bc.onmessage = e => {
   const m = e.data as Msg;
   if (m.type !== 'live') return;
@@ -40,6 +42,7 @@ bc.onmessage = e => {
   setTimeout(() => syncPlayback(ids), 300);
 };
 bc.postMessage({ type: 'hello' });
+bc.postMessage({ type: 'size', w: cv.width, h: cv.height });
 
 function hasVideo() {
   const ids = [state.live?.bg?.kind === 'media' ? state.live.bg.id : '', state.theme.bg.kind === 'media' ? state.theme.bg.mediaId : ''];
@@ -52,7 +55,7 @@ function frame() {
   if (!dirty && !fadeStart && !hasVideo() && !state.ticker && settle <= 0) return;
   settle = dirty ? 30 : settle - 1;
   dirty = false;
-  drawScene(ctx, state.live, state.theme, resolve, { style: 'full', ignoreInputs: true, ticker: state.ticker, now: performance.now() }, state.black);
+  drawScene(ctx, state.live, state.theme, resolve, projectorOpts(state.ticker), state.black);
   if (fadeStart) {
     const t = (performance.now() - fadeStart) / 500;
     if (t >= 1) fadeStart = 0;

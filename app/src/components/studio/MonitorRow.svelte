@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { ChevronLeft, ChevronRight, Square, Eraser } from '@lucide/svelte';
   import { app, take, step, clearText, toggleBlack, saveSettings, themeOf } from '../../lib/state.svelte';
-  import { attach, detach, tbar, releaseTbar } from '../../lib/compositor.svelte';
+  import { attach, detach, tbar, releaseTbar, monitor } from '../../lib/compositor.svelte';
   import { rec, clock } from '../../lib/recorder.svelte';
   import type { Scene } from '../../lib/types';
 
@@ -23,7 +23,7 @@
     <div class="top">
       <span class="chip preview">PREVIEW</span>
       <span class="grow desc">{describe(app.preview)}</span>
-      <span class="caption muted">Space to take</span>
+      <span class="caption muted">{monitor.view === 'projector' ? 'As projected' : 'As streamed'} · Space to take</span>
     </div>
     <canvas bind:this={prev} width="640" height="360" class="cv cue" aria-label="Preview: {describe(app.preview)}"></canvas>
   </div>
@@ -49,8 +49,10 @@
       <span class="chip live"><span class="dot"></span>LIVE</span>
       <span class="grow desc">{app.black ? 'Black' : describe(app.live)}</span>
       {#if rec.state !== 'idle'}<span class="chip live tabnum"><span class="dot"></span>REC {clock(rec.seconds)}</span>{/if}
-      {#if app.tickerOn}<span class="chip butter">Ticker</span>{/if}
-      {#if app.nameTagOn}<span class="chip sky">Name tag</span>{/if}
+      <div class="seg" role="group" aria-label="What the monitors show">
+        <button class:on={monitor.view === 'projector'} onclick={() => (monitor.view = 'projector')} title="Exactly what the projector shows">Projector</button>
+        <button class:on={monitor.view === 'stream'} onclick={() => (monitor.view = 'stream')} title="What the stream and recording carry (lower thirds, name tag, cameras)">Stream</button>
+      </div>
     </div>
     <canvas bind:this={prog} width="640" height="360" class="cv live" aria-label="Live: {describe(app.live)}"></canvas>
   </div>
