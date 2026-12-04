@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { app, load, take, step, toggleText, toggleBlack, setPreviewBg, saveSettings, themeOf, nextSlide, orderedItems } from './lib/state.svelte';
+  import { onMount, untrack } from 'svelte';
+  import { app, load, take, step, toggleText, toggleBlack, setPreviewBg, saveSettings, saveServices, studioSetup, themeOf, nextSlide, orderedItems } from './lib/state.svelte';
+  import './lib/projectorFeed';
   import { dialog, openDialog, closeDialog } from './lib/ui.svelte';
   import { restoreChannels } from './lib/audio.svelte';
   import { loadRecordings } from './lib/recorder.svelte';
@@ -44,9 +45,15 @@
     type: 'live', live: $state.snapshot(app.live), black: app.black, theme: $state.snapshot(themeOf(app.live?.themeId)), fade: app.fade,
     ticker: app.tickerOn && app.ticker.onProjector ? $state.snapshot(app.ticker) : null,
     next: nextSlide(), message: app.stageMessage,
+    lowerThird: $state.snapshot(app.lowerThird), nameTag: app.nameTagOn ? $state.snapshot(app.nameTag) : null,
   });
   bc.onmessage = e => { if (e.data?.type === 'hello') send(); };
   $effect(send);
+
+  // Every change is saved as it happens; while a session is selected, its Studio setup follows too.
+  $effect(() => { if (app.ready) saveSettings(); });
+  $effect(() => { if (app.ready) saveServices(); });
+  $effect(() => { const s = app.sessions.find(x => x.id === app.sessionId), now = studioSetup(); if (s) untrack(() => (s.setup = now)); });
 
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;

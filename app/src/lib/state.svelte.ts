@@ -8,7 +8,7 @@ import { buildBackupBlob, type Backup } from './backup';
 import type { BgSource, ItemRef, LowerThird, MediaItem, NameTag, Scene, ScheduleItem, Service, Slide, Song, Theme, Ticker } from './types';
 import { SEGMENTS, uid } from './types';
 
-export interface Input { id: string; name: string; kind: 'camera' | 'screen'; el: HTMLVideoElement; stream: MediaStream; lost: boolean }
+export interface Input { id: string; name: string; kind: 'camera' | 'screen'; el: HTMLVideoElement; stream: MediaStream; lost: boolean; stop?: () => void }
 export type MediaMeta = Omit<MediaItem, 'blob'>;
 export type Page = 'studio' | 'planner' | 'hymns' | 'bible' | 'media' | 'backgrounds' | 'recordings' | 'settings';
 
@@ -46,6 +46,8 @@ export const app = $state({
   nameTagOn: false,
   ticker: { ...DEFAULT_TICKER } as Ticker,
   tickerOn: false,
+  sessions: [] as StudioSession[],
+  sessionId: '',
   stageMessage: '',
   projectorOpen: false,
   inputs: [] as Input[],
@@ -60,7 +62,28 @@ export function ensureBible() {
   return loadBible().then(() => { app.bibleReady = true; app.bibleError = ''; }, e => { app.bibleError = (e as Error).message; });
 }
 
-const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'lowerThird', 'nameTag', 'ticker'] as const;
+const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'lowerThird', 'nameTag', 'ticker', 'nameTagOn', 'tickerOn', 'stageMessage', 'sessions', 'sessionId'] as const;
+
+// ---------- sessions: named Studio setups ("Sabbath morning", "Youth night") ----------
+const SETUP = ['lowerThird', 'nameTag', 'nameTagOn', 'ticker', 'tickerOn', 'streamStyle', 'fade', 'defaultThemeId'] as const;
+export type StudioSetup = { [K in typeof SETUP[number]]: (typeof app)[K] };
+export interface StudioSession { id: string; name: string; setup: StudioSetup }
+export const studioSetup = (): StudioSetup => $state.snapshot(Object.fromEntries(SETUP.map(k => [k, app[k]]))) as StudioSetup;
+/** Saves the current Studio setup as a new session and selects it. */
+export function addSession(name: string) {
+  const s: StudioSession = { id: uid(), name: name.trim() || `Session ${app.sessions.length + 1}`, setup: studioSetup() };
+  app.sessions.push(s); app.sessionId = s.id;
+}
+/** Selects a session and brings back its setup ('' = no session: changes are not kept in one). */
+export function openSession(id: string) {
+  const s = app.sessions.find(x => x.id === id);
+  app.sessionId = s ? id : '';
+  if (s) Object.assign(app, structuredClone($state.snapshot(s.setup)));
+}
+export function deleteSession(id: string) {
+  app.sessions = app.sessions.filter(s => s.id !== id);
+  if (app.sessionId === id) app.sessionId = '';
+}
 
 import { nextSabbath } from './dates';
 export const DEFAULT_SERVICE_NAME = 'Sabbath Worship';

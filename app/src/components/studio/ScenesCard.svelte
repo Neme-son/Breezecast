@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Camera, MonitorUp, X, TriangleAlert } from '@lucide/svelte';
+  import { Camera, MonitorUp, X, TriangleAlert, Wifi } from '@lucide/svelte';
   import { app, setPreviewBg, sendBgLive, themeOf } from '../../lib/state.svelte';
-  import { connectCameras, addScreen, removeInput } from '../../lib/inputs';
+  import { connectCameras, addScreen, addIpCamera, removeInput } from '../../lib/inputs';
+  import { isTauri } from '@tauri-apps/api/core';
   import { toast } from '../../lib/ui.svelte';
   import type { BgSource } from '../../lib/types';
 
@@ -12,14 +13,39 @@
     try { const n = await connectCameras(); if (!n && !app.inputs.some(i => i.kind === 'camera')) toast('warn', 'No cameras found', 'Plug in a USB camera, or use DroidCam / Iriun on a phone.'); else if (n) toast('ok', `${n} camera${n === 1 ? '' : 's'} connected`); }
     catch (e) { toast('err', 'Camera access was blocked', (e as Error).message); }
   }
+  async function screen() {
+    try { await addScreen(); }
+    catch (e) {
+      const err = e as Error;
+      if (err.name === 'AbortError' || /cancel/i.test(err.message)) return; // closed the picker
+      toast('err', 'Screen sharing did not start', err.name === 'NotAllowedError' ? 'Permission was refused. In Windows Settings → Privacy & security → Screen capture, allow BreezeCast, then try again.' : err.message);
+    }
+  }
+  const desktop = isTauri();
+  let ipOpen = $state(false), ipAddr = $state(''), ipBusy = $state(false);
+  async function addIp(e: SubmitEvent) {
+    e.preventDefault();
+    ipBusy = true;
+    try { await addIpCamera(ipAddr); toast('ok', 'IP camera connected'); ipOpen = false; ipAddr = ''; }
+    catch (err) { toast('err', 'Could not connect to the camera', String((err as Error).message ?? err)); }
+    finally { ipBusy = false; }
+  }
 </script>
 
 <section class="card">
   <div class="card-head">
     <span class="title">Scenes</span>
     <button class="btn ghost icon-only sm" aria-label="Connect cameras" title="Connect cameras" onclick={cams}><Camera class="icon" /></button>
-    <button class="btn ghost icon-only sm" aria-label="Add screen" title="Share a screen or window" onclick={() => addScreen().catch(() => {})}><MonitorUp class="icon" /></button>
+    {#if desktop}<button class="btn ghost icon-only sm" aria-label="Add IP camera" title="Add a camera over Wi-Fi (DroidCam, IP webcam)" aria-expanded={ipOpen} onclick={() => (ipOpen = !ipOpen)}><Wifi class="icon" /></button>{/if}
+    <button class="btn ghost icon-only sm" aria-label="Add screen" title="Share a screen, window or browser tab" onclick={screen}><MonitorUp class="icon" /></button>
   </div>
+  {#if ipOpen}
+    <form class="ip" onsubmit={addIp}>
+      <input class="field sm" bind:value={ipAddr} required placeholder="192.168.1.20:4747" aria-label="Camera address" />
+      <button class="btn sm primary" disabled={ipBusy}>{ipBusy ? 'Connecting…' : 'Add'}</button>
+      <span class="caption muted">The address DroidCam shows on the phone (Wi-Fi IP and port). Phone and PC on the same Wi-Fi.</span>
+    </form>
+  {/if}
   <div class="list">
     <button class="scene {tally(null)}" onclick={() => setPreviewBg(null)} ondblclick={() => sendBgLive(null)}>
       <span class="bar"></span><span class="thumb bg"></span>
@@ -43,6 +69,9 @@
 </section>
 
 <style>
+  .ip { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+  .ip .field { flex: 1; min-width: 120px; height: 30px; font-size: 12px; }
+  .ip .caption { flex-basis: 100%; }
   .list { display: grid; grid-auto-rows: max-content; gap: 2px; padding: 0 8px 8px; max-height: 30vh; overflow: auto; }
   .scene { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border-radius: var(--r-control); border: 0; background: none; cursor: pointer; text-align: left; width: 100%; }
   .scene:hover { background: var(--surface-2); }

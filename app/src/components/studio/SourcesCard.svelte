@@ -1,6 +1,14 @@
 <script lang="ts">
-  import { Type, Layers, ArrowRightLeft, IdCard, Eye, EyeOff, SlidersHorizontal } from '@lucide/svelte';
-  import { app, toggleText, hiddenText, saveSettings } from '../../lib/state.svelte';
+  import { Type, Layers, ArrowRightLeft, IdCard, Eye, EyeOff, SlidersHorizontal, Bookmark, Plus, Trash2 } from '@lucide/svelte';
+  import { app, toggleText, hiddenText, saveSettings, addSession, openSession, deleteSession } from '../../lib/state.svelte';
+  import { ask } from '../../lib/ui.svelte';
+
+  let naming = $state(false), newName = $state('');
+  const current = $derived(app.sessions.find(s => s.id === app.sessionId));
+  function add(e: SubmitEvent) { e.preventDefault(); addSession(newName); newName = ''; naming = false; }
+  async function remove() {
+    if (current && await ask({ title: `Delete session “${current.name}”?`, body: 'The Studio keeps its current look; only the saved session is removed.', confirm: 'Delete', danger: true })) deleteSession(current.id);
+  }
   import { view } from '../../lib/ui.svelte';
 
   const names: Record<string, string> = { split: 'Split card', band: 'Classic band', line: 'Minimal line', pill: 'Pill', tag: 'Name tag' };
@@ -10,6 +18,18 @@
 <section class="card">
   <div class="card-head"><span class="title">Sources & overlays</span></div>
   <div class="list scroll">
+    <div class="src col">
+      <div class="r"><Bookmark class="icon muted" /><span class="grow">Session <span class="caption muted">{current ? 'changes save into it' : 'not saved as a session'}</span></span>
+        <button class="btn ghost icon-only sm" aria-label="Add a session from this setup" title="Save this setup as a new session" onclick={() => (naming = !naming)}><Plus class="icon" /></button>
+        <button class="btn ghost icon-only sm" aria-label="Delete this session" onclick={remove} disabled={!current}><Trash2 class="icon" /></button></div>
+      {#if naming}
+        <form class="r" onsubmit={add}><input class="field sm grow" placeholder="Name, e.g. Youth night" bind:value={newName} maxlength="60" aria-label="New session name" /><button class="btn sm primary">Add</button></form>
+      {/if}
+      <select class="field sm" value={app.sessionId} onchange={(e) => openSession((e.currentTarget as HTMLSelectElement).value)} aria-label="Session">
+        <option value="">No session</option>
+        {#each app.sessions as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+      </select>
+    </div>
     <div class="src">
       <Type class="icon muted" /><span class="grow">Text · {app.streamStyle === 'full' ? 'full screen' : 'lower third'}</span>
       <button class="btn ghost icon-only sm" aria-label={app.live?.text ? 'Hide the words on Live' : 'Show the words on Live again'} aria-pressed={!!app.live?.text} title={app.live?.text ? 'Hide text (Esc)' : 'Show text again'} onclick={toggleText} disabled={!app.live?.text && !hiddenText.text}>{#if app.live?.text}<Eye class="icon on" />{:else}<EyeOff class="icon" />{/if}</button>

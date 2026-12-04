@@ -73,7 +73,7 @@ const streamOpts = (): Opts => ({
 function frame() {
   if (!app.ready) return;
   const now = performance.now(), o = streamOpts();
-  const po = projectorOpts(app.tickerOn && app.ticker.onProjector ? app.ticker : null);
+  const po = projectorOpts(o.lowerThird!, o.nameTag ?? null, app.tickerOn && app.ticker.onProjector ? app.ticker : null);
   const fadeT = fadeStart ? (now - fadeStart) / FADE_MS : 1;
   if (fadeT >= 1) fadeStart = 0;
 

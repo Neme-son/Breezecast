@@ -1,5 +1,6 @@
 // BreezeCast desktop shell. The UI is the same Svelte app as the web build;
 // Rust adds what a browser can't do well: output windows placed on the right monitor.
+mod ipcam;
 mod recording;
 mod streaming;
 
@@ -84,7 +85,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_screens, open_output, output_open,
             recording::rec_start, recording::rec_chunk, recording::rec_stop, recording::open_recording,
-            streaming::stream_start, streaming::stream_chunk, streaming::stream_stop
+            streaming::stream_start, streaming::stream_chunk, streaming::stream_stop,
+            ipcam::ipcam_start, ipcam::ipcam_frame, ipcam::ipcam_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running BreezeCast");

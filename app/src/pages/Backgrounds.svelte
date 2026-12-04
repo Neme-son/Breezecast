@@ -49,7 +49,7 @@
       <div class="two">
         <div class="pv">
           <canvas bind:this={cv} width="1280" height="720" aria-label="Preview of the stream overlay"></canvas>
-          <p class="caption muted">Preview of the stream and recording. {view.bgTab === 'ticker' ? 'The projector shows the ticker too when switched on below.' : ''}</p>
+          <p class="caption muted">Shown on the projector, stream and recording. {view.bgTab === 'ticker' ? 'Choose below whether the projector and the stream show the ticker.' : ''}</p>
         </div>
 
         {#if view.bgTab === 'lower'}

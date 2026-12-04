@@ -1,7 +1,7 @@
 // Draws one scene onto a 2D canvas. Shared by the main window (Preview, Program) and the projector window.
 import type { Background, LowerThird, NameTag, Scene, Theme, Ticker } from './types';
 
-export type Source = CanvasImageSource & { videoWidth?: number; videoHeight?: number; naturalWidth?: number; naturalHeight?: number };
+export type Source = CanvasImageSource & { videoWidth?: number; videoHeight?: number; naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
 export interface Resolve { media(id: string): Source | null; input(id: string): Source | null }
 export interface Opts {
   style?: 'full' | 'lower';
@@ -18,7 +18,7 @@ export const FALLBACK_THEME: Theme = {
 };
 
 function size(el: Source) {
-  return { w: el.videoWidth || el.naturalWidth || 0, h: el.videoHeight || el.naturalHeight || 0 };
+  return { w: el.videoWidth || el.naturalWidth || el.width || 0, h: el.videoHeight || el.naturalHeight || el.height || 0 }; // width: ImageBitmap
 }
 
 function cover(ctx: CanvasRenderingContext2D, el: Source, w: number, h: number) {
@@ -175,9 +175,10 @@ export function drawTicker(ctx: CanvasRenderingContext2D, t: Ticker, now: number
   }
 }
 
-/** How the projector draws Live. The Studio's Live monitor uses the same, so it shows exactly what is projected.
+/** How the projector draws Live: the stream's overlays with the projector's own ticker choice.
+ *  The Studio's Live monitor uses the same, so it shows exactly what is projected.
  *  Wall-clock time keeps the ticker in the same place in every window. */
-export const projectorOpts = (ticker: Ticker | null): Opts => ({ style: 'full', ignoreInputs: true, ticker, now: Date.now() });
+export const projectorOpts = (lowerThird: LowerThird, nameTag: NameTag | null, ticker: Ticker | null): Opts => ({ lowerThird, nameTag, ticker, now: Date.now() });
 
 export function drawScene(ctx: CanvasRenderingContext2D, s: Scene | null, theme: Theme, r: Resolve, o: Opts = {}, black = false) {
   const { width: w, height: h } = ctx.canvas;

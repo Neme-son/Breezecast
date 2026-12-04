@@ -16,7 +16,7 @@
     {#if info}<span class="caption muted">{info.slides.length} slides</span>{/if}
   </div>
   <div class="tools">
-    <span class="caption muted">Hymns on stream</span>
+    <span class="caption muted" title="Applies to the projector, stream and recording">Words show as</span>
     <div class="seg" role="group" aria-label="How text shows on the stream and recording">
       <button class:on={app.streamStyle === 'lower'} onclick={() => setStreamStyle('lower')}>Lower third</button>
       <button class:on={app.streamStyle === 'full'} onclick={() => setStreamStyle('full')}>Full screen</button>

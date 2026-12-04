@@ -9,7 +9,6 @@
 
   let selId = $state(app.defaultThemeId);
   let t = $state<Theme>(structuredClone($state.snapshot(app.themes.find(x => x.id === app.defaultThemeId) ?? app.themes[0] ?? FALLBACK_THEME)));
-  let dirty = $state(false);
   let sample = $state<'full' | 'lower'>('full');
   let cv: HTMLCanvasElement;
   let fileIn = $state<HTMLInputElement>();
@@ -18,10 +17,8 @@
   const SAMPLE: { title: string; body: string; label: string } = { title: 'SDAH 100 · Great Is Thy Faithfulness', body: 'Great is Thy faithfulness, O God my Father,\nThere is no shadow of turning with Thee;', label: 'Verse 1' };
 
   async function select(id: string) {
-    if (dirty && !(await ask({ title: 'Discard changes?', body: 'Your changes to this background are not saved.', confirm: 'Discard', danger: true }))) return;
     selId = id;
     t = structuredClone($state.snapshot(app.themes.find(x => x.id === id)!));
-    dirty = false;
   }
 
   function setKind(kind: Background['kind']) {
@@ -30,27 +27,26 @@
     t.bg = kind === 'color' ? { kind, color }
       : kind === 'gradient' ? { kind, from: color, to: '#0B1220', angle: 135 }
       : { kind, mediaId: app.media[0]?.id ?? '' };
-    dirty = true;
   }
 
   async function upload(files: FileList) {
     const added = await addMedia(files);
-    if (added[0]) { t.bg = { kind: 'media', mediaId: added[0].id }; dirty = true; }
+    if (added[0]) t.bg = { kind: 'media', mediaId: added[0].id };
   }
 
-  async function save() { await saveTheme($state.snapshot(t)); dirty = false; }
+  // Every edit is saved as it happens.
+  $effect(() => { saveTheme($state.snapshot(t) as Theme); });
   async function create(copy: boolean) {
-    if (dirty) await save();
     const n: Theme = copy ? { ...structuredClone($state.snapshot(t)), id: uid(), name: t.name + ' copy' } : { ...FALLBACK_THEME, id: uid(), name: 'New background' };
     await saveTheme(n);
-    selId = n.id; t = n; dirty = false;
+    selId = n.id; t = n;
   }
   async function remove() {
     if (!(await ask({ title: `Delete “${t.name}”?`, body: 'Items using it will use the default background.', confirm: 'Delete', danger: true }))) return;
     await deleteTheme(t.id);
     select(app.defaultThemeId);
   }
-  async function makeDefault() { if (dirty) await save(); app.defaultThemeId = t.id; await saveSettings(); }
+  async function makeDefault() { app.defaultThemeId = t.id; await saveSettings(); }
 
   // Live preview, redrawn on a short timer so video backgrounds move.
   onMount(() => {
@@ -80,11 +76,11 @@
         <canvas bind:this={cv} width="960" height="540" aria-label="Preview of this background"></canvas>
         <div class="row">
           <span class="caption muted">Preview as</span>
-          <button class="btn sm" class:on={sample === 'full'} onclick={() => (sample = 'full')}>Projector (full screen)</button>
-          <button class="btn sm" class:on={sample === 'lower'} onclick={() => (sample = 'lower')}>Stream (lower third)</button>
+          <button class="btn sm" class:on={sample === 'full'} onclick={() => (sample = 'full')}>Full screen</button>
+          <button class="btn sm" class:on={sample === 'lower'} onclick={() => (sample = 'lower')}>Lower third</button>
         </div>
 
-        <div class="form" oninput={() => (dirty = true)}>
+        <div class="form">
           <label class="lbl">Name <input class="field" bind:value={t.name} maxlength="60" /></label>
 
           <div class="lbl">Background
@@ -133,9 +129,9 @@
         <div class="row end">
           <button class="btn ghost" onclick={remove} disabled={app.themes.length <= 1}><Trash2 class="icon" /> Delete</button>
           <button class="btn" onclick={() => create(true)}><Copy class="icon" /> Duplicate</button>
-          <button class="btn" onclick={makeDefault} disabled={app.defaultThemeId === t.id && !dirty}><Star class="icon" /> Use as default</button>
+          <button class="btn" onclick={makeDefault} disabled={app.defaultThemeId === t.id}><Star class="icon" /> Use as default</button>
           <span class="grow"></span>
-          <button class="btn primary" onclick={save} disabled={!dirty}>Save</button>
+          <span class="caption muted">Changes save automatically</span>
         </div>
       </div>
 </div>
