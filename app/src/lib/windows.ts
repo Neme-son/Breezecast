@@ -17,8 +17,10 @@ async function place(w: Window) {
 export async function openWindow(kind: 'projector' | 'stage') {
   // Desktop app: Rust opens a borderless full-screen window on the second monitor.
   if (isTauri()) {
-    try { await invoke('open_output', { kind }); } catch (e) { toast('err', 'Could not open the window', String(e)); return; }
-    if (kind === 'projector') {
+    let second: boolean;
+    try { second = await invoke<boolean>('open_output', { kind }); } catch (e) { toast('err', 'Could not open the window', String(e)); return; }
+    if (!second) toast('warn', 'Only one screen found', 'Plug in the projector and press Win+P → Extend (not Duplicate), then press the button again.');
+    if (kind === 'projector' && !app.projectorOpen) {
       app.projectorOpen = true;
       const poll = setInterval(async () => { if (!(await invoke<boolean>('output_open', { kind }))) { app.projectorOpen = false; clearInterval(poll); } }, 1000);
     }

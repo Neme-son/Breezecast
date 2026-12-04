@@ -34,34 +34,49 @@ fn list_screens(app: AppHandle) -> Result<Vec<Screen>, String> {
     }).collect())
 }
 
-/// Opens (or focuses) the projector / stage window: borderless and full screen on the
-/// first non-primary monitor, or a normal window when there is only one screen.
+/// Opens the projector / stage window, or moves an open one, borderless and full screen on a screen
+/// other than the one BreezeCast's main window is on. Returns false when there is only one screen
+/// (Windows set to Duplicate, or no projector plugged in): then it is a normal window.
 /// Async on purpose: creating a window in a sync command can deadlock on Windows.
 #[tauri::command]
-async fn open_output(app: AppHandle, kind: String) -> Result<(), String> {
+async fn open_output(app: AppHandle, kind: String) -> Result<bool, String> {
     if !OUTPUTS.contains(&kind.as_str()) {
         return Err("unknown window".into());
     }
-    if let Some(w) = app.get_webview_window(&kind) {
-        return w.set_focus().map_err(|e| e.to_string());
-    }
-    let title = if kind == "projector" { "BreezeCast Projector" } else { "BreezeCast Stage" };
-    let w = WebviewWindowBuilder::new(&app, &kind, WebviewUrl::App(format!("{kind}.html").into()))
-        .title(title)
-        .inner_size(960.0, 540.0)
-        .visible(false)
-        .build()
-        .map_err(|e| e.to_string())?;
-    let second = app.available_monitors().map_err(|e| e.to_string())?
-        .into_iter().find(|m| !is_primary(&app, m));
-    if let Some(m) = second {
-        // Physical position avoids mixing DPI scales between the laptop screen and the projector.
+    let w = match app.get_webview_window(&kind) {
+        Some(w) => w, // pressing Projector again re-places it, e.g. after plugging the projector in
+        None => {
+            let title = if kind == "projector" { "BreezeCast Projector" } else { "BreezeCast Stage" };
+            WebviewWindowBuilder::new(&app, &kind, WebviewUrl::App(format!("{kind}.html").into()))
+                .title(title)
+                .inner_size(960.0, 540.0)
+                .visible(false)
+                .build()
+                .map_err(|e| e.to_string())?
+        }
+    };
+    // "Not where the operator is" is more reliable than "not primary": Windows may report no primary.
+    let here = app.get_webview_window("main").and_then(|m| m.current_monitor().ok().flatten());
+    let second = app.available_monitors().map_err(|e| e.to_string())?.into_iter().find(|m| match &here {
+        Some(h) => m.position() != h.position(),
+        None => !is_primary(&app, m),
+    });
+    let e = |e: tauri::Error| e.to_string();
+    if let Some(m) = &second {
+        // Leave full screen first (Windows keeps a full-screen window on its old monitor), move it there
+        // in physical pixels (the laptop and projector often differ in DPI), show it, then go full screen:
+        // full screen on a hidden window lands on whichever monitor Windows picks.
+        w.set_fullscreen(false).map_err(e)?;
         let p = m.position();
-        w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(|e| e.to_string())?;
-        w.set_decorations(false).map_err(|e| e.to_string())?;
-        w.set_fullscreen(true).map_err(|e| e.to_string())?;
+        w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(e)?;
+        w.set_decorations(false).map_err(e)?;
+        w.show().map_err(e)?;
+        w.set_fullscreen(true).map_err(e)?;
+    } else {
+        w.show().map_err(e)?;
+        w.set_focus().map_err(e)?;
     }
-    w.show().map_err(|e| e.to_string())
+    Ok(second.is_some())
 }
 
 #[tauri::command]
