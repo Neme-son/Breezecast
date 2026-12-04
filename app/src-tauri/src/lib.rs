@@ -70,6 +70,9 @@ async fn open_output(app: AppHandle, kind: String) -> Result<bool, String> {
         let p = m.position();
         w.set_position(PhysicalPosition::new(p.x, p.y)).map_err(e)?;
         w.set_decorations(false).map_err(e)?;
+        // Cover the whole projector before full screen: moving between screens with different scaling
+        // can leave the page at the old 960x540 inside a full-screen window (picture with black around it).
+        w.set_size(*m.size()).map_err(e)?;
         w.show().map_err(e)?;
         w.set_fullscreen(true).map_err(e)?;
     } else {
