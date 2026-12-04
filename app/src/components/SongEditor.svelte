@@ -37,9 +37,9 @@
 
 <Modal {onclose}>
   <form onsubmit={save}>
-    <h2>{notice ? 'New notice' : song ? 'Edit hymn / song' : 'New hymn / song'}</h2>
+    <h2>{notice ? 'Custom text' : song ? 'Edit hymn / song' : 'New hymn / song'}</h2>
     <div class="row">
-      <label class="lbl grow">Title <input class="field" bind:value={title} required maxlength="200" placeholder={notice ? 'e.g. Welcome' : 'e.g. Great Is Thy Faithfulness'} /></label>
+      <label class="lbl grow">Title <input class="field" bind:value={title} required maxlength="200" placeholder={notice ? 'e.g. Sermon points' : 'e.g. Great Is Thy Faithfulness'} /></label>
       {#if !notice}
         <label class="lbl small">Book <input class="field" bind:value={book} maxlength="10" placeholder="SDAH" /></label>
         <label class="lbl small">Number <input class="field" bind:value={number} inputmode="numeric" pattern="\d*" maxlength="5" /></label>

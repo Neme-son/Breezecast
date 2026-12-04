@@ -41,6 +41,7 @@ export const app = $state({
   appearance: 'light' as 'dark' | 'light',
   lastBackup: 0,
   firstRunDone: false,
+  hymnsSeeded: false,
   lowerThird: { ...DEFAULT_LOWER_THIRD } as LowerThird,
   nameTag: { line1: '', line2: '' } as NameTag,
   nameTagOn: false,
@@ -62,7 +63,7 @@ export function ensureBible() {
   return loadBible().then(() => { app.bibleReady = true; app.bibleError = ''; }, e => { app.bibleError = (e as Error).message; });
 }
 
-const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'lowerThird', 'nameTag', 'ticker', 'nameTagOn', 'tickerOn', 'stageMessage', 'sessions', 'sessionId'] as const;
+const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'hymnsSeeded', 'lowerThird', 'nameTag', 'ticker', 'nameTagOn', 'tickerOn', 'stageMessage', 'sessions', 'sessionId'] as const;
 
 // ---------- sessions: named Studio setups ("Sabbath morning", "Youth night") ----------
 const SETUP = ['lowerThird', 'nameTag', 'nameTagOn', 'ticker', 'tickerOn', 'streamStyle', 'fade', 'defaultThemeId'] as const;
@@ -110,6 +111,7 @@ export async function load() {
   if (!services?.length || renamed.length) await saveServices();
   app.selectedId = orderedItems()[0]?.id ?? null;
   app.ready = true;
+  if (!app.hymnsSeeded) seedHymns(); // not awaited: the app is usable while 674 hymns load
   if (app.services.some(s => s.items.some(i => i.ref.kind === 'scripture'))) ensureBible();
 }
 
@@ -208,6 +210,16 @@ export async function deleteSong(id: string) {
   for (const s of app.services) s.items = s.items.filter(i => !(i.ref.kind === 'song' && i.ref.songId === id));
   await saveServices();
 }
+/** Adds the built-in SDAH hymnal once. Hymns already in the library (same number) are kept; deleted ones stay deleted. */
+async function seedHymns() {
+  try {
+    const r = await fetch('/hymns/sdah.json');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    await importSongs((await r.json()) as Omit<Song, 'id' | 'updated'>[], false);
+    app.hymnsSeeded = true;
+  } catch (e) { console.warn('Built-in hymns not loaded; will retry next start', e); }
+}
+
 export async function importSongs(list: Omit<Song, 'id' | 'updated'>[], replaceSameNumber: boolean) {
   const key = (s: { book?: string; number?: number }) => s.number !== undefined ? `${s.book ?? ''}#${s.number}` : '';
   const existing = new Map(app.songs.filter(key).map(s => [key(s), s]));

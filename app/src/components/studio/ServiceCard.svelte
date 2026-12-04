@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Plus, ListMusic, BookOpen, Megaphone, Image, Film, GripVertical, Trash2 } from '@lucide/svelte';
+  import { Plus, Type, ListMusic, BookOpen, Megaphone, Image, Film, GripVertical, Trash2 } from '@lucide/svelte';
   import { app, orderedItems, itemInfo, removeItem, moveItem, activeService } from '../../lib/state.svelte';
   import { openDialog } from '../../lib/ui.svelte';
 
   const items = $derived(orderedItems(activeService()));
   const icons = { song: ListMusic, scripture: BookOpen, text: Megaphone, image: Image, video: Film };
-  const kinds: Record<string, string> = { song: 'Hymn', scripture: 'Scripture', text: 'Notice', image: 'Image', video: 'Video' };
+  const kinds: Record<string, string> = { song: 'Hymn', scripture: 'Scripture', text: 'Text', image: 'Image', video: 'Video' };
   let drag = '';
 </script>
 
@@ -31,7 +31,7 @@
       <p class="empty">Your service is empty.<br>Press <b>Add to service</b> to begin.</p>
     {/each}
   </ol>
-  <div class="foot"><button class="btn primary grow" onclick={() => openDialog('add')}><Plus class="icon" /> Add to service</button></div>
+  <div class="foot"><button class="btn primary grow" onclick={() => openDialog('add')}><Plus class="icon" /> Add to service</button><button class="btn" onclick={() => openDialog('notice')} title="Write your own words: notices, sermon points, prayers"><Type class="icon" /> Text</button></div>
 </section>
 
 <style>
@@ -48,5 +48,5 @@
   .txt b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .txt .caption { opacity: .8; }
   .del { opacity: 0; } li:hover .del, .del:focus-visible { opacity: 1; }
-  .foot { display: flex; padding: 8px 12px 12px; }
+  .foot { display: flex; gap: 8px; padding: 8px 12px 12px; }
 </style>

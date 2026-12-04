@@ -18,7 +18,7 @@
   const tiles = [
     { icon: Music, name: 'Hymn or song', hint: 'Search by number or words', run: () => openDialog('hymnPicker') },
     { icon: BookOpen, name: 'Scripture', hint: 'KJV · type jn 3:16', run: () => openDialog('bible') },
-    { icon: Megaphone, name: 'Notice', hint: 'Announcements, sermon points', run: () => openDialog('notice') },
+    { icon: Megaphone, name: 'Custom text', hint: 'Notices, sermon points, prayers', run: () => openDialog('notice') },
     { icon: Image, name: 'Picture or video', hint: 'From this PC', run: () => fileIn.click() },
     { icon: Camera, name: 'Camera', hint: 'USB, DroidCam, Iriun', run: async () => { try { await connectCameras(); } catch (e) { toast('err', 'Camera access was blocked', (e as Error).message); } onclose(); } },
     { icon: MonitorUp, name: 'Screen', hint: 'Share a window', run: async () => { try { await addScreen(); } catch { /* cancelled */ } onclose(); } },

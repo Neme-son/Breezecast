@@ -33,6 +33,15 @@ function ewsFile(items: { title: string; rtf: string; jpeg?: boolean }[]): Array
   return out.buffer;
 }
 
+describe('splitTitle variants', () => {
+  it('reads numbers without a dash', () => {
+    expect(splitTitle('057 Now All the Woods Are Sleeping')).toEqual({ number: 57, title: 'Now All the Woods Are Sleeping' });
+    expect(splitTitle('417   O Solemn Thought')).toEqual({ number: 417, title: 'O Solemn Thought' });
+    expect(splitTitle('530arraanged - It Is Well With My Soul')).toEqual({ number: 530, title: 'It Is Well With My Soul' });
+    expect(splitTitle('10,000 Reasons')).toEqual({ title: '10,000 Reasons' });
+  });
+});
+
 describe('rtf', () => {
   it('keeps paragraphs and line breaks, drops tables and \\* groups, decodes escapes', () => {
     const p = rtfToParagraphs(RTF);

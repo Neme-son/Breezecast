@@ -33,7 +33,8 @@ async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export function splitTitle(raw: string): { number?: number; title: string } {
-  const m = /^\s*(\d{1,4})\s*[-.:]\s*(.+?)\s*$/.exec(raw);
+  // "001 - Title", "057 Title", "530arranged - Title" (all seen in the SDAH files)
+  const m = /^\s*(\d{1,4})(?:\s*[-.:]\s*|\s+|[a-z]+\s*-\s*)(.+?)\s*$/i.exec(raw);
   return m ? { number: Number(m[1]), title: m[2].replace(/^"(.*)"$/, '$1') } : { title: raw.trim() };
 }
 
