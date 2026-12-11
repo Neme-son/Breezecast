@@ -53,7 +53,7 @@
   // Every change is saved as it happens; while a session is selected, its Studio setup follows too.
   $effect(() => { if (app.ready) saveSettings(); });
   $effect(() => { if (app.ready) saveServices(); });
-  $effect(() => { const s = app.sessions.find(x => x.id === app.sessionId), now = studioSetup(); if (s) untrack(() => (s.setup = now)); });
+  $effect(() => { const s = app.sessions.find(x => x.id === app.sessionId), now = studioSetup(), svc = app.activeServiceId; if (s) untrack(() => Object.assign(s, { setup: now, serviceId: svc, updated: Date.now() })); });
 
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
@@ -62,6 +62,7 @@
       const k = e.key.toLowerCase();
       if (k === 'n') { e.preventDefault(); openDialog('add'); }
       if (k === 'b') { e.preventDefault(); openDialog('bible'); }
+      if (k === 'h') { e.preventDefault(); openDialog('hymnPicker'); }
       return;
     }
     const items = orderedItems(); const idx = items.findIndex(i => i.id === app.selectedId);

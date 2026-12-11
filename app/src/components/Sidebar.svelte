@@ -1,6 +1,7 @@
 <script lang="ts">
   import { LayoutDashboard, Layers, ListMusic, BookOpen, Image, Palette, Clapperboard, Settings, HardDriveDownload, ChevronDown } from '@lucide/svelte';
   import { app, activeService, openService, type Page } from '../lib/state.svelte';
+  import SessionMenu from './SessionMenu.svelte';
 
   let { onBackup }: { onBackup: () => void } = $props();
 
@@ -19,14 +20,7 @@
 </script>
 
 <aside>
-  <div class="brand">
-    <svg class="logo" viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="60" r="60" fill="var(--crimson)" />
-      <circle cx="44" cy="76" r="12" fill="var(--orange)" />
-      <g fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"><path d="M44 50 A26 26 0 0 1 70 76" /><path d="M44 28 A48 48 0 0 1 92 76" /></g>
-    </svg>
-    <b class="word"><i>Breeze</i>Cast</b>
-  </div>
+  <SessionMenu />
 
   <p class="eyebrow pad">Workspace</p>
   <nav>
@@ -67,10 +61,6 @@
 
 <style>
   aside { width: 220px; flex: none; display: flex; flex-direction: column; gap: 3px; padding: 14px 12px 12px; background: var(--surface); border-right: 1px solid var(--border); overflow: auto; }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 10px; font-size: 15px; }
-  .logo { width: 30px; height: 30px; flex: none; }
-  .word { font-weight: 700; font-size: 16px; letter-spacing: -.3px; }
-  .word i { font-family: var(--serif); font-weight: 400; font-size: 19px; letter-spacing: 0; margin-right: 1px; }
   .pad { padding: 16px 10px 6px; }
   nav { display: grid; gap: 2px; }
   .item { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-dim); cursor: pointer; text-align: left; width: 100%; }
@@ -89,8 +79,7 @@
   .up { color: var(--crimson-text); font-weight: 500; }
   @media (max-width: 1280px) {
     aside { width: 60px; padding: 12px 8px; align-items: stretch; }
-    .brand { justify-content: center; padding: 0 0 8px; }
-    .brand b, .pad, .item .grow, .item .caption, .txt, .picker :global(.icon), .nudge b, .nudge .caption, .plan { display: none; }
+    .pad, .item .grow, .item .caption, .txt, .picker :global(.icon), .nudge b, .nudge .caption, .plan { display: none; }
     .item { justify-content: center; padding: 0; }
     .picker { justify-content: center; padding: 6px; }
     .nudge { padding: 6px; justify-items: center; }

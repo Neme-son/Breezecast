@@ -20,6 +20,7 @@
     const used = mediaInUse().has(id);
     if (await ask({ title: `Delete “${name}”?`, body: used ? 'It is used in a service or background; those will show the default background instead.' : 'It is removed from this PC’s library.', confirm: 'Delete', danger: true })) deleteMedia(id);
   }
+  async function addToService(id: string, name: string) { await addItem({ kind: 'media', mediaId: id }); toast('ok', 'Added to the service', name); }
 </script>
 
 <div class="page">
@@ -37,11 +38,11 @@
       <div class="grid">
         {#each app.media as m (m.id)}
           <figure>
-            <div class="th">
+            <div class="th" role="button" tabindex="-1" title="Double-click to add to the service" ondblclick={() => addToService(m.id, m.name)}>
               {#if urls[m.id]}{#if m.kind === 'video'}<video src={urls[m.id]} muted preload="metadata"></video><span class="chip kind"><Film class="icon" /> Video</span>{:else}<img src={urls[m.id]} alt="" />{/if}{/if}
             </div>
             <figcaption><span class="grow name" title={m.name}>{m.name}</span>
-              <button class="btn ghost icon-only sm" aria-label="Add {m.name} to the service" onclick={async () => { await addItem({ kind: 'media', mediaId: m.id }); toast('ok', 'Added to the service', m.name); }}><ListPlus class="icon" /></button>
+              <button class="btn ghost icon-only sm" aria-label="Add {m.name} to the service" onclick={() => addToService(m.id, m.name)}><ListPlus class="icon" /></button>
               <button class="btn ghost icon-only sm" aria-label="Delete {m.name}" onclick={() => remove(m.id, m.name)}><Trash2 class="icon" /></button>
             </figcaption>
           </figure>

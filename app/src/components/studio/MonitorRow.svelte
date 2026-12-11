@@ -63,7 +63,7 @@
   .mon { flex: 1; min-width: 0; padding: 10px; gap: 8px; }
   .top { display: flex; align-items: center; gap: 8px; min-height: 24px; }
   .desc { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cv { width: 100%; aspect-ratio: 16/9; max-height: 34vh; object-fit: contain; display: block; border-radius: 10px; background: var(--monitor); border: 2px solid var(--preview-line); }
+  .cv { width: 100%; aspect-ratio: 16/9; max-height: var(--mon-h, 34vh); object-fit: contain; display: block; border-radius: 10px; background: var(--monitor); border: 2px solid var(--preview-line); }
   .cv.live { border-color: var(--live-line); }
   .tc { width: 170px; flex: none; display: flex; flex-direction: column; gap: 6px; }
   .take { border: 0; border-radius: var(--r-card); background: var(--orange); color: var(--on-orange); cursor: pointer; padding: 10px 0 9px; font: 700 18px/1 var(--font); letter-spacing: 2px; display: grid; gap: 4px; justify-items: center; }

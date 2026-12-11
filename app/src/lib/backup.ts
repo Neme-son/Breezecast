@@ -2,6 +2,7 @@
 // A restore file is untrusted input: everything is checked and size-limited before it touches the library.
 import type { Background, ItemRef, ScheduleItem, Service, Slide, Song, Theme } from './types';
 
+import { validLayout } from './docks';
 export const FORMAT = 1;
 export const MAX_FILE = 500 * 1024 * 1024;
 
@@ -15,6 +16,7 @@ export interface Backup {
   services: Service[];
   settings: Record<string, unknown>;
   media: BackupMedia[];
+  session?: { name: string }; // set on a session file: one running order plus its Studio look
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -81,6 +83,9 @@ const SETTING_RULES: Record<string, (v: unknown) => boolean> = {
   firstRunDone: v => typeof v === 'boolean',
   lowerThird: v => isObj(v) && oneOf(v.template, ['split', 'band', 'line', 'pill', 'tag']) && hex(v.bg) && hex(v.box) && hex(v.accent) && hex(v.text) && oneOf(v.position, ['left', 'center', 'right']) && num(v.margin, 0, 40),
   nameTag: v => isObj(v) && str(v.line1, 120) && str(v.line2, 120),
+  nameTagOn: v => typeof v === 'boolean', tickerOn: v => typeof v === 'boolean',
+  dockLayout: v => validLayout(v), monitorSize: v => num(v, 16, 62), sessionId: v => str(v, ID),
+  sessions: v => Array.isArray(v) && v.length <= 200 && v.every(s => isObj(s) && str(s.id, ID) && str(s.name, 80) && str(s.serviceId, ID) && isObj(s.setup)),
   ticker: v => isObj(v) && Array.isArray(v.messages) && v.messages.length <= 50 && v.messages.every(m => str(m, 300)) && str(v.label, 30) && num(v.speed, 10, 400) && hex(v.bg) && hex(v.text) && hex(v.labelBg) && oneOf(v.position, ['bottom', 'top']) && typeof v.onProjector === 'boolean' && typeof v.onStream === 'boolean' && str(v.separator, 5),
 };
 
@@ -118,6 +123,7 @@ export function validateBackup(raw: unknown): { backup: Backup; skipped: number 
       app: 'BreezeCast', format: FORMAT, exported: str(raw.exported, 40) ? raw.exported : '',
       songs: list(raw.songs, song, 50_000), themes: list(raw.themes, theme, 500), services, settings,
       media: list(raw.media, media, 5000),
+      session: isObj(raw.session) && str(raw.session.name, 80) && raw.session.name.trim() ? { name: raw.session.name.trim() } : undefined,
     },
     skipped,
   };

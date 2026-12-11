@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Sun, Moon, Monitor, ScreenShare, HardDriveDownload } from '@lucide/svelte';
   import { app, saveSettings } from '../lib/state.svelte';
+  import { freshLayout } from '../lib/docks';
   import { rec } from '../lib/recorder.svelte';
   import { openWindow } from '../lib/windows';
   import { openDialog } from '../lib/ui.svelte';
@@ -31,6 +32,8 @@
         <button class="btn sm" onclick={() => openWindow('stage')}><ScreenShare class="icon" /> Open stage display</button></div>
       <label class="r col"><span><b>Message to the stage</b> <span class="caption muted">Shown on the stage display only, e.g. “5 minutes left”.</span></span>
         <input class="field" bind:value={app.stageMessage} maxlength="120" placeholder="Leave empty to hide" /></label>
+      <div class="r"><span class="grow"><b>Studio layout</b><span class="caption muted">Move panels by dragging the grip at their top-left corner. Resize the monitors with the bar under them.</span></span>
+        <button class="btn sm" onclick={() => { app.dockLayout = freshLayout(); app.monitorSize = 34; }}>Reset layout</button></div>
     </div>
   </section>
 

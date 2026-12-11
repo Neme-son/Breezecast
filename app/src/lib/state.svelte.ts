@@ -49,6 +49,8 @@ export const app = $state({
   tickerOn: false,
   sessions: [] as StudioSession[],
   sessionId: '',
+  dockLayout: freshLayout(),
+  monitorSize: 34, // monitor height, % of the window
   stageMessage: '',
   projectorOpen: false,
   inputs: [] as Input[],
@@ -63,30 +65,89 @@ export function ensureBible() {
   return loadBible().then(() => { app.bibleReady = true; app.bibleError = ''; }, e => { app.bibleError = (e as Error).message; });
 }
 
-const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'hymnsSeeded', 'lowerThird', 'nameTag', 'ticker', 'nameTagOn', 'tickerOn', 'stageMessage', 'sessions', 'sessionId'] as const;
+const SETTINGS = ['defaultThemeId', 'appearance', 'fade', 'streamStyle', 'lastBackup', 'activeServiceId', 'firstRunDone', 'hymnsSeeded', 'lowerThird', 'nameTag', 'ticker', 'nameTagOn', 'tickerOn', 'stageMessage', 'sessions', 'sessionId', 'dockLayout', 'monitorSize'] as const;
 
-// ---------- sessions: named Studio setups ("Sabbath morning", "Youth night") ----------
-const SETUP = ['lowerThird', 'nameTag', 'nameTagOn', 'ticker', 'tickerOn', 'streamStyle', 'fade', 'defaultThemeId'] as const;
+// ---------- sessions: a whole saved setup ("Sabbath morning", "Wedding") ----------
+// A session keeps its own running order (a service) and the Studio look: overlays, text style, background, panel layout.
+const SETUP = ['lowerThird', 'nameTag', 'nameTagOn', 'ticker', 'tickerOn', 'streamStyle', 'fade', 'defaultThemeId', 'dockLayout', 'monitorSize'] as const;
 export type StudioSetup = { [K in typeof SETUP[number]]: (typeof app)[K] };
-export interface StudioSession { id: string; name: string; setup: StudioSetup }
+export interface StudioSession { id: string; name: string; serviceId: string; setup: StudioSetup; updated: number }
 export const studioSetup = (): StudioSetup => $state.snapshot(Object.fromEntries(SETUP.map(k => [k, app[k]]))) as StudioSetup;
-/** Saves the current Studio setup as a new session and selects it. */
-export function addSession(name: string) {
-  const s: StudioSession = { id: uid(), name: name.trim() || `Session ${app.sessions.length + 1}`, setup: studioSetup() };
+const defaultSetup = (): StudioSetup => ({
+  lowerThird: { ...DEFAULT_LOWER_THIRD }, nameTag: { line1: '', line2: '' }, nameTagOn: false,
+  ticker: { ...DEFAULT_TICKER, messages: [...DEFAULT_TICKER.messages] }, tickerOn: false,
+  streamStyle: 'lower', fade: true, defaultThemeId: app.defaultThemeId, dockLayout: freshLayout(), monitorSize: 34,
+});
+export const currentSession = () => app.sessions.find(s => s.id === app.sessionId);
+const sessionName = (name: string, fallback: string) => name.trim().slice(0, 80) || fallback;
+
+/** Starts a blank session: an empty running order and the default Studio look. */
+export async function newSession(name: string) {
+  const svc = newService(sessionName(name, 'New session'));
+  app.services.push(svc);
+  const s: StudioSession = { id: uid(), name: svc.name, serviceId: svc.id, setup: defaultSetup(), updated: Date.now() };
+  app.sessions.push(s);
+  await openSession(s.id);
+}
+/** Saves what is set up now (running order and look) as a new session, and keeps working in it. */
+export function saveSessionAs(name: string) {
+  const s: StudioSession = { id: uid(), name: sessionName(name, activeService().name), serviceId: app.activeServiceId, setup: studioSetup(), updated: Date.now() };
   app.sessions.push(s); app.sessionId = s.id;
 }
-/** Selects a session and brings back its setup ('' = no session: changes are not kept in one). */
-export function openSession(id: string) {
+/** Brings back everything the session was saved with. Changes made afterwards save into it automatically. */
+export async function openSession(id: string) {
   const s = app.sessions.find(x => x.id === id);
-  app.sessionId = s ? id : '';
-  if (s) Object.assign(app, structuredClone($state.snapshot(s.setup)));
+  if (!s) return;
+  app.sessionId = id;
+  Object.assign(app, { ...defaultSetup(), ...structuredClone($state.snapshot(s.setup)) });
+  if (!validLayout(app.dockLayout)) app.dockLayout = freshLayout();
+  if (!app.services.some(v => v.id === s.serviceId)) { const svc = newService(s.name); app.services.push(svc); s.serviceId = svc.id; }
+  app.preview = null;
+  await openService(s.serviceId);
 }
 export function deleteSession(id: string) {
   app.sessions = app.sessions.filter(s => s.id !== id);
   if (app.sessionId === id) app.sessionId = '';
 }
+/** One file with the running order, the hymns, backgrounds and media it uses, and the Studio look. */
+export async function makeSessionFile(): Promise<{ blob: Blob; name: string }> {
+  const svc = $state.snapshot(activeService()) as Service, setup = studioSetup();
+  const name = currentSession()?.name ?? svc.name;
+  const songIds = new Set(svc.items.flatMap(i => i.ref.kind === 'song' ? [i.ref.songId] : []));
+  const themeIds = new Set([setup.defaultThemeId, ...svc.items.flatMap(i => i.themeId ? [i.themeId] : [])]);
+  const themes = app.themes.filter(t => themeIds.has(t.id));
+  const mediaIds = new Set([...svc.items.flatMap(i => i.ref.kind === 'media' ? [i.ref.mediaId] : []), ...themes.flatMap(t => t.bg.kind === 'media' ? [t.bg.mediaId] : [])]);
+  const media = (await db.getAll<MediaItem>('media')).filter(m => mediaIds.has(m.id));
+  const blob = await buildBackupBlob({
+    songs: $state.snapshot(app.songs.filter(x => songIds.has(x.id))), themes: $state.snapshot(themes), services: [svc],
+    settings: setup, session: { name },
+  }, media);
+  return { blob, name };
+}
+/** Adds a session file's running order, hymns, backgrounds and media here, then opens it as a new session. */
+export async function importSession(b: Backup) {
+  if (!b.session || b.services.length !== 1) throw new Error('This file is a full backup, not a session. Open it from Backup & restore instead.');
+  // Hymns this PC already has (same book and number) are reused rather than duplicated.
+  const key = (s: { book?: string; number?: number }) => s.number !== undefined ? `${s.book ?? ''}#${s.number}` : '';
+  const have = new Map(app.songs.filter(key).map(s => [key(s), s.id]));
+  const songMap = new Map<string, string>();
+  const songs = b.songs.filter(s => { const id = have.get(key(s)) ?? (app.songs.some(x => x.id === s.id) ? s.id : ''); if (id) songMap.set(s.id, id); return !id; });
+  const svc: Service = { ...b.services[0], id: uid(), items: b.services[0].items.map(i => ({ ...i, id: uid(), ref: i.ref.kind === 'song' ? { ...i.ref, songId: songMap.get(i.ref.songId) ?? i.ref.songId } : i.ref })) };
+  // Backgrounds and media already here are kept as they are, never overwritten.
+  const themes = b.themes.filter(t => !app.themes.some(x => x.id === t.id));
+  const media = b.media.filter(m => !app.media.some(x => x.id === m.id));
+  await restoreLibrary({ ...b, songs, themes, media, services: [svc], settings: {} }, 'merge');
+  const setup = Object.fromEntries(SETUP.filter(k => k in b.settings).map(k => [k, b.settings[k]])) as Partial<StudioSetup>;
+  let name = b.session.name;
+  for (let n = 2; app.sessions.some(x => x.name === name); n++) name = `${b.session.name} (${n})`; // keep names distinct
+  const s: StudioSession = { id: uid(), name, serviceId: svc.id, setup: { ...defaultSetup(), ...setup }, updated: Date.now() };
+  app.sessions.push(s);
+  await openSession(s.id);
+  return s.name;
+}
 
 import { nextSabbath } from './dates';
+import { freshLayout, validLayout } from './docks';
 export const DEFAULT_SERVICE_NAME = 'Sabbath Worship';
 export const newService = (name = DEFAULT_SERVICE_NAME, date = nextSabbath(), time = '09:00', items: ScheduleItem[] = []): Service => ({ id: uid(), name, date, time, status: 'draft', items });
 
@@ -102,6 +163,7 @@ export async function load() {
   Object.assign(app, settings ?? {});
   app.lowerThird = { ...DEFAULT_LOWER_THIRD, ...app.lowerThird };
   app.ticker = { ...DEFAULT_TICKER, ...app.ticker };
+  if (!validLayout(app.dockLayout)) app.dockLayout = freshLayout();
   // First run of this version: the old single schedule becomes the first service.
   app.services = services?.length ? services : [newService(DEFAULT_SERVICE_NAME, nextSabbath(), '09:00', oldSchedule ?? [])];
   // The old built-in default was "Sunday Worship"; rename it once.

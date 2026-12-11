@@ -73,7 +73,7 @@
     </div>
     <ol class="verses" bind:this={list} aria-label="Verses; click to pick, Shift+click to pick a range">
       {#each shown as v, i (v.chapter * 1000 + v.verse)}
-        <li class:sel={i >= lo && i <= hi}><button onclick={(e) => pick(i, e)} aria-pressed={i >= lo && i <= hi}><sup>{label(v)}</sup> {v.text}</button></li>
+        <li class:sel={i >= lo && i <= hi}><button onclick={(e) => pick(i, e)} ondblclick={() => add(false)} title="Double-click to add to the service" aria-pressed={i >= lo && i <= hi}><sup>{label(v)}</sup> {v.text}</button></li>
       {/each}
     </ol>
   {:else if ref}
